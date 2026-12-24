@@ -1,0 +1,36 @@
+// Rehoteq Stores v2 — reference rules for Phase 1 (Flutterwave orders).
+// NOTE: these are NOT deployed automatically. The live rules are managed in the
+// Firebase console. To switch Phase 1 on, ADD the /orders block below to the
+// existing rules in console.firebase.google.com (rehoteq-store-v2) -> Firestore
+// Database -> Rules, keeping whatever is already there.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Keep existing behaviour (public reads, signed-in vendor writes) and add:
+    match /orders/{orderId} {
+      // Buyers (not signed in) may create an order doc after a successful payment
+      allow create: if request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.amount < 100000000
+        && request.resource.data.status == 'paid'
+        && request.resource.data.vendorId is string
+        && request.resource.data.vendorId.size() > 0
+        && request.resource.data.productName is string
+        && request.resource.data.productName.size() <= 200
+        && request.resource.data.txRef is string
+        && request.resource.data.txRef.size() <= 100;
+      // Single order read by unguessable doc id (buyer order tracking)
+      allow get: if true;
+      // Vendors may list only their own orders
+      allow list: if request.auth != null
+        && resource.data.vendorId == request.auth.uid
+        && request.query.limit <= 200;
+      // Vendors update status on their own orders only
+      allow update: if request.auth != null
+        && resource.data.vendorId == request.auth.uid
+        && request.resource.data.vendorId == resource.data.vendorId
+        && request.resource.data.status in ['paid', 'confirmed', 'delivered', 'refunded'];
+      allow delete: if false;
+    }
+  }
+}
