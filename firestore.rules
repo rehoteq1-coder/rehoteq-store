@@ -73,11 +73,12 @@ service cloud.firestore {
 
     // ---------- ORDERS (Flutterwave checkout) ----------
     match /orders/{orderId} {
-      // Anyone can record a paid order: the checkout writes it after payment
+      // The checkout writes a pending order BEFORE payment opens, so a paid
+      // order is never lost; it is confirmed to 'paid' when payment succeeds
       allow create: if request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.amount < 100000000
-        && request.resource.data.status == 'paid'
+        && request.resource.data.status in ['pending', 'paid']
         && request.resource.data.vendorId is string
         && request.resource.data.vendorId.size() > 0
         && request.resource.data.productName is string
@@ -101,7 +102,18 @@ service cloud.firestore {
             || ownsByEmail(resource.data.vendorEmail)
             || isAdmin())
         && request.resource.data.vendorId == resource.data.vendorId
-        && request.resource.data.status in ['paid', 'confirmed', 'delivered', 'refunded'];
+        && request.resource.data.status in ['paid', 'confirmed', 'delivered', 'refunded', 'cancelled'];
+
+      // A buyer may only confirm or cancel their own pending order, and only
+      // those three fields may change
+      allow update: if resource.data.status == 'pending'
+        && request.resource.data.status in ['paid', 'cancelled']
+        && request.resource.data.vendorId == resource.data.vendorId
+        && request.resource.data.txRef == resource.data.txRef
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.flwTransactionId is string
+        && request.resource.data.flwTransactionId.size() <= 50
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'flwTransactionId', 'paidAt']);
 
       // Only the platform owner deletes an order (e.g. cleaning test data)
       allow delete: if isAdmin();

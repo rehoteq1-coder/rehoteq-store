@@ -901,6 +901,38 @@ async function confirmPay() {
   payCompleted = false;
   const amount = priceOf(payProduct);
   const vendorName = vendorData.storeName || vendorData.name || 'Store';
+
+  // Record the order BEFORE the payment opens, so a paid order is never
+  // lost even if the payment screen closes before its confirmation lands.
+  let orderRef = null;
+  try {
+    orderRef = await db.collection('orders').add({
+      vendorId: vendorData.id,
+      vendorEmail: String(vendorData.email || '').toLowerCase(),
+      vendorHandle: getVendorHandle(),
+      storeName: vendorName,
+      vendorWhatsapp: (vendorData.whatsapp || '').replace(/\D/g, ''),
+      productId: payProduct.id || '',
+      productName: payProduct.name,
+      qty: 1,
+      unitPrice: amount,
+      amount: amount,
+      currency: 'NGN',
+      buyerName: name,
+      buyerPhone: phone,
+      buyerEmail: email || '',
+      txRef: txRef,
+      flwTransactionId: '',
+      status: 'pending',
+      verified: false,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } catch(err) {
+    console.error('Order save error:', err);
+    showToast('Could not start the order \u2014 try WhatsApp ordering instead');
+    return;
+  }
+
   try {
     window.FlutterwaveCheckout({
       public_key: FLW_PUBLIC_KEY,
@@ -919,58 +951,72 @@ async function confirmPay() {
       },
       callback: function(data) {
         payCompleted = true;
-        onPaySuccess(data, { name: name, phone: phone, email: email, txRef: txRef, amount: amount });
+        onPaySuccess(data, { name: name, phone: phone, email: email, txRef: txRef, amount: amount }, orderRef);
       },
       onclose: function() {
-        if (!payCompleted) showToast('Payment cancelled');
+        if (!payCompleted && orderRef) {
+          orderRef.update({ status: 'cancelled' }).catch(function() {});
+        }
+        showToast('Payment cancelled');
       }
     });
   } catch(e) {
+    if (orderRef) orderRef.update({ status: 'cancelled' }).catch(function() {});
     showToast('Payment could not start \u2014 try again or order via WhatsApp');
   }
 }
 
-async function onPaySuccess(data, buyer) {
+async function onPaySuccess(data, buyer, orderRef) {
   const p = payProduct;
   payProduct = null;
   hideModal('buyerModal');
   if (!data || data.status !== 'successful') {
+    if (orderRef) orderRef.update({ status: 'cancelled' }).catch(function() {});
     showToast('Payment not completed');
     return;
   }
-  const order = {
-    vendorId: vendorData.id,
-    vendorEmail: String(vendorData.email || '').toLowerCase(),
-    vendorHandle: getVendorHandle(),
-    storeName: vendorData.storeName || vendorData.name || '',
-    vendorWhatsapp: (vendorData.whatsapp || '').replace(/\D/g, ''),
-    productId: p.id || '',
-    productName: p.name,
-    qty: 1,
-    unitPrice: priceOf(p),
-    amount: buyer.amount,
-    currency: 'NGN',
-    buyerName: buyer.name,
-    buyerPhone: buyer.phone,
-    buyerEmail: buyer.email || '',
-    txRef: buyer.txRef,
-    flwTransactionId: String(data.transaction_id || ''),
-    status: 'paid',
-    verified: false,
-    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-  };
+  const storeName = vendorData.storeName || vendorData.name || 'Store';
   try {
-    await db.collection('orders').add(order);
+    if (orderRef) {
+      await orderRef.update({
+        status: 'paid',
+        flwTransactionId: String(data.transaction_id || ''),
+        paidAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    } else {
+      // Fallback for an order that was never recorded as pending
+      await db.collection('orders').add({
+        vendorId: vendorData.id,
+        vendorEmail: String(vendorData.email || '').toLowerCase(),
+        vendorHandle: getVendorHandle(),
+        storeName: storeName,
+        vendorWhatsapp: (vendorData.whatsapp || '').replace(/\D/g, ''),
+        productId: p.id || '',
+        productName: p.name,
+        qty: 1,
+        unitPrice: priceOf(p),
+        amount: buyer.amount,
+        currency: 'NGN',
+        buyerName: buyer.name,
+        buyerPhone: buyer.phone,
+        buyerEmail: buyer.email || '',
+        txRef: buyer.txRef,
+        flwTransactionId: String(data.transaction_id || ''),
+        status: 'paid',
+        verified: false,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    }
   } catch(err) {
     console.error('Order save error:', err);
-    showToast('Paid, but logging failed \u2014 WhatsApp the vendor with ref ' + order.txRef);
+    showToast('Paid, but logging failed \u2014 WhatsApp the vendor with ref ' + buyer.txRef);
     return;
   }
-  $('successLine').textContent = p.name + ' · ₦' + order.amount.toLocaleString() + ' from ' + order.storeName;
-  $('successRef').textContent = order.txRef;
-  const wa = order.vendorWhatsapp;
+  $('successLine').textContent = p.name + ' \u00b7 \u20a6' + Number(buyer.amount).toLocaleString() + ' from ' + storeName;
+  $('successRef').textContent = buyer.txRef;
+  const wa = (vendorData.whatsapp || '').replace(/\D/g, '');
   if (wa) {
-    const msg = 'New paid order on Rehoteq Stores!\nItem: ' + p.name + '\nAmount: ₦' + order.amount.toLocaleString() + '\nRef: ' + order.txRef + '\nBuyer: ' + order.buyerName + ' (' + order.buyerPhone + ')';
+    const msg = 'New paid order on Rehoteq Stores!\nItem: ' + p.name + '\nAmount: \u20a6' + Number(buyer.amount).toLocaleString() + '\nRef: ' + buyer.txRef + '\nBuyer: ' + buyer.name + ' (' + buyer.phone + ')';
     $('notifyVendorBtn').onclick = () => window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
     $('notifyVendorBtn').style.display = 'flex';
   } else {

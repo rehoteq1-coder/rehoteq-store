@@ -43,6 +43,7 @@ tr:last-child td{border-bottom:none;}
 .badge-paid{color:var(--gold);background:rgba(255,201,77,0.1);}
 .badge-delivered{color:var(--positive);background:rgba(0,232,122,0.1);}
 .badge-refunded{color:var(--danger);background:rgba(255,59,92,0.1);}
+.badge-pending{color:var(--text-secondary);background:rgba(152,152,192,0.12);}
 .sub{font-size:11px;color:var(--text-tertiary);}
 .center{display:flex;align-items:center;justify-content:center;min-height:70vh;flex-direction:column;gap:14px;text-align:center;padding:24px;}
 h2{font-size:15px;font-weight:700;margin-bottom:14px;}
@@ -171,6 +172,8 @@ function badge(status){
   if(status==='delivered') return '<span class="badge badge-delivered">Delivered</span>';
   if(status==='refunded') return '<span class="badge badge-refunded">Refunded</span>';
   if(status==='confirmed') return '<span class="badge badge-paid">Confirmed</span>';
+  if(status==='pending') return '<span class="badge badge-pending">Awaiting payment</span>';
+  if(status==='cancelled') return '<span class="badge badge-pending">Cancelled</span>';
   return '<span class="badge badge-paid">Paid</span>';
 }
 
@@ -180,7 +183,8 @@ function startLive(){
   stopOrders = db.collection('orders').onSnapshot(snap => {
     const orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     orders.sort((a,b) => (toDate(b.createdAt)||0) - (toDate(a.createdAt)||0));
-    renderOrders(orders);
+    const paidish = orders.filter(o => ['paid','confirmed','delivered'].indexOf(o.status) !== -1);
+    $('stOrders').textContent = paidish.length;
   }, err => {
     console.error(err);
     $('ordersBody').innerHTML = '<tr><td colspan="7" style="color:var(--danger);padding:20px;">Could not load orders: ' + esc(err.message) + '</td></tr>';
@@ -211,11 +215,10 @@ function renderOrders(orders){
   const today = new Date(); today.setHours(0,0,0,0);
   let revenue = 0, todayCount = 0;
   orders.forEach(o => {
-    if (o.status !== 'refunded') revenue += Number(o.amount || 0);
+    if (['paid','confirmed','delivered'].indexOf(o.status) !== -1) revenue += Number(o.amount || 0);
     const d = toDate(o.createdAt);
     if (d && d >= today) todayCount++;
   });
-  $('stOrders').textContent = orders.length;
   $('stRevenue').textContent = fmtN(revenue);
   $('stToday').textContent = todayCount;
 

@@ -1631,6 +1631,12 @@ function renderDashOrders() {
       badge = '<span class="status-badge status-delivered">\u25cf Delivered</span>';
     } else if (o.status === 'refunded') {
       badge = '<span class="status-badge status-pending">\u25cf Refunded</span>';
+    } else if (o.status === 'pending') {
+      badge = '<span class="status-badge status-pending">\u25cf Awaiting payment</span>';
+    } else if (o.status === 'cancelled') {
+      badge = '<span class="status-badge status-pending">\u25cf Cancelled</span>';
+    } else if (o.status === 'confirmed') {
+      badge = '<span class="status-badge status-pending">\u25cf Confirmed</span>';
     } else {
       badge = '<span class="status-badge status-pending">\u25cf Paid</span>';
     }
