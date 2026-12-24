@@ -5,9 +5,16 @@
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === '/store' || url.pathname.startsWith('/store/')) {
-      return env.ASSETS.fetch('/store.html');
+    const isStore = url.pathname === '/store' || url.pathname.startsWith('/store/');
+    const target = new URL('/store.html', url.origin);
+    const assetRequest = isStore ? new Request(target, request) : request;
+    if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+      try {
+        return await env.ASSETS.fetch(assetRequest);
+      } catch (err) {
+        return new Response('Store routing error: ' + (err && err.message ? err.message : String(err)), { status: 502 });
+      }
     }
-    return env.ASSETS.fetch(request);
+    return fetch(request);
   }
 };
