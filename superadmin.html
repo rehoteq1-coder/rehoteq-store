@@ -185,6 +185,7 @@ function startLive(){
     orders.sort((a,b) => (toDate(b.createdAt)||0) - (toDate(a.createdAt)||0));
     const paidish = orders.filter(o => ['paid','confirmed','delivered'].indexOf(o.status) !== -1);
     $('stOrders').textContent = paidish.length;
+    renderOrders(orders);
   }, err => {
     console.error(err);
     $('ordersBody').innerHTML = '<tr><td colspan="7" style="color:var(--danger);padding:20px;">Could not load orders: ' + esc(err.message) + '</td></tr>';
