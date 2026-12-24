@@ -3,14 +3,35 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Platform owner (super admin) is recognized by this verified email
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'rehoteq1@gmail.com';
+    }
+
+    // A signed-in, email-verified vendor claiming their own store by email
+    function ownsByEmail(emailField) {
+      return request.auth != null
+        && request.auth.token.email == emailField
+        && request.auth.token.email_verified == true;
+    }
+
     // ---------- VENDORS ----------
     match /vendors/{vendorId} {
       // Storefronts are public: anyone can read a vendor's profile
       allow read: if true;
 
-      // A vendor creates and edits only their own store document
-      allow create, update: if request.auth != null
-        && request.auth.uid == vendorId;
+      // A vendor creates their own store document (by uid, or claiming a
+      // migrated store by verified email)
+      allow create: if request.auth != null
+        && (request.auth.uid == vendorId
+            || ownsByEmail(request.resource.data.email));
+
+      // Same for updates: owner by uid, or the verified email on the store
+      allow update: if request.auth != null
+        && (request.auth.uid == vendorId
+            || ownsByEmail(resource.data.email)
+            || isAdmin());
 
       // Visitors may only bump the view counter, and only by one
       allow update: if request.auth == null
@@ -18,14 +39,16 @@ service cloud.firestore {
         && ((!('views' in resource.data) && request.resource.data.views == 1)
             || request.resource.data.views == resource.data.views + 1);
 
-      // Store documents are never deleted through the app
-      allow delete: if false;
+      // Only the platform owner deletes store documents
+      allow delete: if isAdmin();
 
       // ---------- PRODUCTS, GROUPS, REVIEWS inside a store ----------
       match /{subDoc=**} {
         allow read: if true;
         allow write: if request.auth != null
-          && request.auth.uid == vendorId;
+          && (request.auth.uid == vendorId
+              || ownsByEmail(get(/databases/$(database)/documents/vendors/$(vendorId)).data.email)
+              || isAdmin());
       }
 
       // Buyers can leave a review on any store
@@ -42,7 +65,9 @@ service cloud.firestore {
           && request.resource.data.verified == false;
         allow read: if true;
         allow update, delete: if request.auth != null
-          && request.auth.uid == vendorId;
+          && (request.auth.uid == vendorId
+              || ownsByEmail(get(/databases/$(database)/documents/vendors/$(vendorId)).data.email)
+              || isAdmin());
       }
     }
 
@@ -63,36 +88,43 @@ service cloud.firestore {
       // A single order can be read by its unguessable reference
       allow get: if true;
 
-      // Vendors list only their own orders
+      // The owning vendor (by uid, or by the store's verified email), or the
+      // platform owner, can list orders
       allow list: if request.auth != null
-        && resource.data.vendorId == request.auth.uid;
+        && (resource.data.vendorId == request.auth.uid
+            || ownsByEmail(resource.data.vendorEmail)
+            || isAdmin());
 
-      // Vendors move their own orders through the status ladder
+      // Vendors move their own orders through the status ladder; owner can too
       allow update: if request.auth != null
-        && resource.data.vendorId == request.auth.uid
+        && (resource.data.vendorId == request.auth.uid
+            || ownsByEmail(resource.data.vendorEmail)
+            || isAdmin())
         && request.resource.data.vendorId == resource.data.vendorId
         && request.resource.data.status in ['paid', 'confirmed', 'delivered', 'refunded'];
 
-      // Orders are history: never deleted, and the order owner never changes
-      allow delete: if false;
+      // Only the platform owner deletes an order (e.g. cleaning test data)
+      allow delete: if isAdmin();
     }
 
     // ---------- SUPPORT MESSAGES ----------
     match /support_messages/{msgId} {
       allow create: if request.auth != null
         && request.resource.data.vendorId == request.auth.uid;
-      allow read: if request.auth != null
-        && resource.data.vendorId == request.auth.uid;
-      allow update, delete: if false;
+      allow read: if (request.auth != null
+          && resource.data.vendorId == request.auth.uid)
+        || isAdmin();
+      allow update, delete: if isAdmin();
     }
 
     // ---------- PLAN UPGRADE TRANSACTIONS ----------
     match /transactions/{txId} {
       allow create: if request.auth != null
         && request.resource.data.vendorId == request.auth.uid;
-      allow read: if request.auth != null
-        && resource.data.vendorId == request.auth.uid;
-      allow update, delete: if false;
+      allow read: if (request.auth != null
+          && resource.data.vendorId == request.auth.uid)
+        || isAdmin();
+      allow update, delete: if isAdmin();
     }
   }
 }

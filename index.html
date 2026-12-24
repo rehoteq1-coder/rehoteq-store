@@ -1292,6 +1292,7 @@ async function uploadToCloudinary(file, folder, onProgress) {
 // ================= STATE =================
 let currentUser = null;
 let dashOrdersList = [];
+let vendorDocId = null;
 let vendorData = null;
 let products = [];
 let groups = [];
@@ -1359,6 +1360,15 @@ $('authForm').addEventListener('submit', async function(e) {
     let cred;
     if (isSignup) {
       cred = await auth.createUserWithEmailAndPassword(email, password);
+      try { await cred.user.sendEmailVerification(); } catch(e) {}
+      // If a store already exists for this email (for example a migrated
+      // store), connect to it instead of creating a second store document.
+      let existingStore = null;
+      try {
+        const emq = await db.collection('vendors').where('email', '==', email.toLowerCase()).limit(1).get();
+        if (!emq.empty) existingStore = emq.docs[0];
+      } catch(e) { console.error('Existing store lookup error:', e); }
+      if (!existingStore) {
       await db.collection('vendors').doc(cred.user.uid).set({
         name: name || email.split('@')[0],
         email: email,
@@ -1369,7 +1379,8 @@ $('authForm').addEventListener('submit', async function(e) {
         views: 0, orders: 0,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
-      showToast('✅ Account created! Welcome to Rehoteq Stores');
+      }
+      showToast('✅ Account created! Check your inbox to verify your email, then sign in');
     } else {
       cred = await auth.signInWithEmailAndPassword(email, password);
       showToast('✅ Welcome back!');
@@ -1401,9 +1412,17 @@ $('googleBtn').addEventListener('click', async function() {
     provider.addScope('email');
     provider.addScope('profile');
     const cred = await auth.signInWithPopup(provider);
-    // Create vendor doc if first time
+    // Create vendor doc if first time — but never duplicate a store that
+    // already exists for this email (for example a migrated store).
     const doc = await db.collection('vendors').doc(cred.user.uid).get();
-    if (!doc.exists) {
+    let hasStore = doc.exists;
+    if (!hasStore && cred.user.email) {
+      try {
+        const emq = await db.collection('vendors').where('email', '==', (cred.user.email || '').toLowerCase()).limit(1).get();
+        hasStore = !emq.empty;
+      } catch(e) { console.error('Existing store lookup error:', e); }
+    }
+    if (!hasStore) {
       const handle = (cred.user.displayName || 'store')
         .toLowerCase().replace(/\s+/g, '').replace(/[^a-z0-9]/g, '');
       await db.collection('vendors').doc(cred.user.uid).set({
@@ -1648,8 +1667,25 @@ async function markDelivered(id) {
 async function loadVendorData() {
   if (!db || !currentUser) return;
 
+  // Bind this sign-in to the right store document. Stores migrated from the
+  // old platform keep their original document id, so match the signed-in
+  // account's verified email first; fall back to the auth uid.
+  let boundId = currentUser.uid;
+  try {
+    const em = (currentUser.email || '').toLowerCase();
+    if (em && currentUser.emailVerified) {
+      const emq = await db.collection('vendors').where('email', '==', em).get();
+      if (!emq.empty) {
+        const pick = emq.docs.find(d => d.id !== currentUser.uid && d.data().storeHandle)
+          || emq.docs.find(d => d.id !== currentUser.uid);
+        if (pick) boundId = pick.id;
+      }
+    }
+  } catch(e) { console.error('Store binding error:', e); }
+  vendorDocId = boundId;
+
   // Real-time listener for vendor profile
-  db.collection('vendors').doc(currentUser.uid)
+  db.collection('vendors').doc(vendorDocId)
     .onSnapshot(doc => {
       if (doc.exists) {
         vendorData = { id: doc.id, ...doc.data() };
@@ -1662,7 +1698,7 @@ async function loadVendorData() {
         if (!$('previewSection').classList.contains('hidden')) renderPreview();
       } else {
         // Vendor doc doesn't exist yet — create it
-        db.collection('vendors').doc(currentUser.uid).set({
+        db.collection('vendors').doc(vendorDocId).set({
           name: currentUser.displayName || currentUser.email.split('@')[0],
           email: currentUser.email,
           storeName: 'My Store',
@@ -1675,7 +1711,7 @@ async function loadVendorData() {
     }, err => console.error('Vendor listener error:', err));
 
   // Real-time listener for products — no orderBy (see reasoning above)
-  db.collection('vendors').doc(currentUser.uid).collection('products')
+  db.collection('vendors').doc(vendorDocId).collection('products')
     .onSnapshot(snap => {
       products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       products.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
@@ -1686,7 +1722,7 @@ async function loadVendorData() {
     }, err => console.error('Products listener error:', err));
 
   // Real-time listener for groups — no orderBy (see reasoning above)
-  db.collection('vendors').doc(currentUser.uid).collection('groups')
+  db.collection('vendors').doc(vendorDocId).collection('groups')
     .onSnapshot(snap => {
       groups = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       groups.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
@@ -1695,7 +1731,7 @@ async function loadVendorData() {
     }, err => console.error('Groups listener error:', err));
 
   // Real-time listener for orders (from Flutterwave checkout on the store page)
-  db.collection('orders').where('vendorId', '==', currentUser.uid)
+  db.collection('orders').where('vendorId', '==', vendorDocId)
     .onSnapshot(snap => {
       dashOrdersList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       dashOrdersList.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
@@ -1772,7 +1808,7 @@ async function deleteProduct(productId) {
   if (!confirm('Remove "' + p.name + '" from your store? This cannot be undone.')) return;
   if (!db || !currentUser) { showToast('Not signed in'); return; }
   try {
-    await db.collection('vendors').doc(currentUser.uid).collection('products').doc(productId).delete();
+    await db.collection('vendors').doc(vendorDocId).collection('products').doc(productId).delete();
     showToast('🗑 "' + p.name + '" removed from store');
     // Real-time listener will auto-update the UI
   } catch(err) {
@@ -1885,7 +1921,7 @@ async function addProduct() {
     }
 
     // Save to Firestore — real-time listener updates UI automatically
-    await db.collection('vendors').doc(currentUser.uid).collection('products').add({
+    await db.collection('vendors').doc(vendorDocId).collection('products').add({
       name, price, desc, imageUrl, onSale, salePrice,
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
@@ -1983,7 +2019,7 @@ async function createGroup() {
   try {
     const groupData = { name, product: productName, amount, weeks, members: [{ name: 'New Member', paid: 0, total: weeks }] };
     if (db && currentUser) {
-      const docRef = await db.collection('vendors').doc(currentUser.uid).collection('groups').add({
+      const docRef = await db.collection('vendors').doc(vendorDocId).collection('groups').add({
         ...groupData, createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
       groups.unshift({ id: docRef.id, ...groupData });
@@ -2053,7 +2089,7 @@ async function saveStoreSettings() {
 
     // Save to Firestore
     if (db && currentUser) {
-      await db.collection('vendors').doc(currentUser.uid).update(data);
+      await db.collection('vendors').doc(vendorDocId).update(data);
     }
     vendorData = { ...vendorData, ...data };
     if (logoUrl) vendorData.logoUrl = logoUrl;
@@ -2300,7 +2336,7 @@ async function handlePaymentSuccess(response, planKey, txRef) {
 
   try {
     if (db && currentUser) {
-      await db.collection('vendors').doc(currentUser.uid).update(updateData);
+      await db.collection('vendors').doc(vendorDocId).update(updateData);
       await db.collection('transactions').add({
         vendorId: currentUser.uid,
         vendorEmail: currentUser.email,

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Super Admin — Rehoteq Stores</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>👑</text></svg>">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<style>
+:root{
+  --bg:#07070f; --bg2:#0d0d1a;
+  --surface:rgba(15,15,30,0.8); --surface2:rgba(20,20,38,0.9);
+  --border:rgba(255,255,255,0.08); --border2:rgba(255,255,255,0.12);
+  --text-primary:#f0f0ff; --text-secondary:#9898c0; --text-tertiary:#5c5c80;
+  --accent:#6c6cff; --accent2:#8b5cf6; --positive:#00e87a; --danger:#ff3b5c; --gold:#ffc94d;
+  --glass:rgba(15,15,30,0.7);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text-primary);min-height:100vh;}
+button,input{font:inherit;outline:none;}
+a{color:inherit;text-decoration:none;}
+::-webkit-scrollbar{width:5px;} ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 80px;}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;gap:12px;flex-wrap:wrap;}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:800;}
+.brand-icon{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:800;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:16px;}
+.btn{padding:10px 20px;border-radius:50px;border:1px solid var(--border2);background:var(--glass);color:var(--text-primary);font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-color:transparent;}
+.btn:hover{opacity:0.9;}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px;}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px;}
+.stat-n{font-size:24px;font-weight:800;}
+.stat-l{font-size:12px;color:var(--text-tertiary);margin-top:4px;}
+.table-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th{color:var(--text-tertiary);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap;}
+td{padding:12px;border-bottom:1px solid var(--border);vertical-align:top;}
+tr:last-child td{border-bottom:none;}
+.badge{font-size:10px;font-weight:700;padding:3px 10px;border-radius:10px;white-space:nowrap;}
+.badge-paid{color:var(--gold);background:rgba(255,201,77,0.1);}
+.badge-delivered{color:var(--positive);background:rgba(0,232,122,0.1);}
+.badge-refunded{color:var(--danger);background:rgba(255,59,92,0.1);}
+.sub{font-size:11px;color:var(--text-tertiary);}
+.center{display:flex;align-items:center;justify-content:center;min-height:70vh;flex-direction:column;gap:14px;text-align:center;padding:24px;}
+h2{font-size:15px;font-weight:700;margin-bottom:14px;}
+.spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,0.2);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite;display:inline-block;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.hidden{display:none;}
+.eyebrow{font-size:11px;color:var(--accent);font-weight:800;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px;}
+</style>
+</head>
+<body>
+<div id="authView" class="center">
+  <div>
+    <div class="eyebrow">Rehoteq Stores</div>
+    <div style="font-size:22px;font-weight:800;margin-bottom:4px;">Super Admin</div>
+    <div style="font-size:13px;color:var(--text-secondary);margin-bottom:20px;">Sign in with the platform owner's account</div>
+    <div style="display:flex;flex-direction:column;gap:10px;max-width:320px;margin:0 auto;">
+      <button class="btn btn-primary" id="googleBtn" style="justify-content:center;">Continue with Google</button>
+      <div style="display:flex;gap:8px;">
+        <input id="em" type="email" placeholder="Email" style="flex:1;padding:11px 14px;border-radius:12px;border:1px solid var(--border2);background:var(--glass);color:var(--text-primary);font-size:13px;">
+        <input id="pw" type="password" placeholder="Password" style="flex:1;padding:11px 14px;border-radius:12px;border:1px solid var(--border2);background:var(--glass);color:var(--text-primary);font-size:13px;">
+      </div>
+      <button class="btn" id="emailBtn" style="justify-content:center;">Sign in with email</button>
+    </div>
+    <div id="authMsg" style="font-size:12px;color:var(--text-tertiary);margin-top:12px;"></div>
+  </div>
+</div>
+
+<div id="deniedView" class="center hidden">
+  <div style="font-size:40px;">🔒</div>
+  <div style="font-size:17px;font-weight:700;">Not authorized</div>
+  <div style="font-size:13px;color:var(--text-secondary);max-width:320px;">This console is for the platform owner only. Sign in with the owner's Google account.</div>
+  <button class="btn" onclick="location.reload()">Try another account</button>
+</div>
+
+<div id="appView" class="wrap hidden">
+  <div class="topbar">
+    <div class="brand"><div class="brand-icon">R</div> Super Admin</div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="sub" id="whoami"></span>
+      <button class="btn" onclick="signOutAdmin()">Sign out</button>
+    </div>
+  </div>
+
+  <div class="stats" id="statsRow">
+    <div class="stat"><div class="stat-n" id="stOrders">–</div><div class="stat-l">Paid orders</div></div>
+    <div class="stat"><div class="stat-n" id="stRevenue">–</div><div class="stat-l">Revenue (not refunded)</div></div>
+    <div class="stat"><div class="stat-n" id="stToday">–</div><div class="stat-l">Orders today</div></div>
+    <div class="stat"><div class="stat-n" id="stVendors">–</div><div class="stat-l">Stores</div></div>
+  </div>
+
+  <div class="card">
+    <h2>All orders (live)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>When</th><th>Store</th><th>Item</th><th>Buyer</th><th>Amount</th><th>Ref</th><th>Status</th></tr></thead>
+        <tbody id="ordersBody"><tr><td colspan="7" style="text-align:center;color:var(--text-tertiary);padding:24px;"><div class="spinner"></div></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>All stores</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Store</th><th>Link</th><th>Email</th><th>Views</th><th>Joined</th></tr></thead>
+        <tbody id="vendorsBody"><tr><td colspan="5" style="text-align:center;color:var(--text-tertiary);padding:24px;"><div class="spinner"></div></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBAfKalJl3LCkl1s13hALSx4ZYRrfMub5M",
+  authDomain: "rehoteq-store-v2.firebaseapp.com",
+  projectId: "rehoteq-store-v2",
+  storageBucket: "rehoteq-store-v2.appspot.com",
+  messagingSenderId: "626105152025",
+  appId: "1:626105152025:web:04eccb7e1dd6adf67bb088"
+};
+const ADMIN_EMAILS = ['rehoteq1@gmail.com'];
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+const $ = id => document.getElementById(id);
+
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+
+auth.onAuthStateChanged(user => {
+  if (!user) { $('authView').classList.remove('hidden'); $('deniedView').classList.add('hidden'); $('appView').classList.add('hidden'); return; }
+  const email = (user.email || '').toLowerCase();
+  if (!ADMIN_EMAILS.includes(email)) {
+    $('authView').classList.add('hidden');
+    $('deniedView').classList.remove('hidden');
+    return;
+  }
+  $('authView').classList.add('hidden');
+  $('deniedView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  $('whoami').textContent = email;
+  startLive();
+});
+
+$('googleBtn').onclick = async () => {
+  try {
+    const p = new firebase.auth.GoogleAuthProvider();
+    p.addScope('email'); p.addScope('profile');
+    await auth.signInWithPopup(p);
+  } catch(e) { $('authMsg').textContent = e.message || 'Sign-in failed'; }
+};
+$('emailBtn').onclick = async () => {
+  try {
+    await auth.signInWithEmailAndPassword($('em').value.trim(), $('pw').value);
+  } catch(e) { $('authMsg').textContent = e.message || 'Sign-in failed'; }
+};
+function signOutAdmin(){ auth.signOut(); location.reload(); }
+
+function toDate(v){ if(!v) return null; if(v.toDate) return v.toDate(); const d=new Date(v); return isNaN(d)?null:d; }
+function fmtN(n){ return '₦' + Number(n||0).toLocaleString(); }
+function esc(x){ return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmtWhen(d){
+  if(!d) return '';
+  return d.toLocaleDateString('en-NG',{day:'numeric',month:'short'}) + ', ' + d.toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit'});
+}
+function badge(status){
+  if(status==='delivered') return '<span class="badge badge-delivered">Delivered</span>';
+  if(status==='refunded') return '<span class="badge badge-refunded">Refunded</span>';
+  if(status==='confirmed') return '<span class="badge badge-paid">Confirmed</span>';
+  return '<span class="badge badge-paid">Paid</span>';
+}
+
+let stopOrders = null;
+function startLive(){
+  if (stopOrders) stopOrders();
+  stopOrders = db.collection('orders').onSnapshot(snap => {
+    const orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    orders.sort((a,b) => (toDate(b.createdAt)||0) - (toDate(a.createdAt)||0));
+    renderOrders(orders);
+  }, err => {
+    console.error(err);
+    $('ordersBody').innerHTML = '<tr><td colspan="7" style="color:var(--danger);padding:20px;">Could not load orders: ' + esc(err.message) + '</td></tr>';
+  });
+
+  db.collection('vendors').get().then(snap => {
+    const vendors = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    vendors.sort((a,b) => (toDate(b.createdAt)||0) - (toDate(a.createdAt)||0));
+    $('stVendors').textContent = vendors.length;
+    $('vendorsBody').innerHTML = vendors.map(v => {
+      const link = v.storeHandle ? 'https://shop.rehoteq.com/store/' + esc(v.storeHandle) : '';
+      const created = toDate(v.createdAt);
+      return '<tr>' +
+        '<td><strong>' + esc(v.storeName || v.name || 'Unnamed store') + '</strong><br><span class="sub">' + esc(v.storeBio || '') + '</span></td>' +
+        '<td>' + (link ? '<a href="' + link + '" target="_blank" style="color:var(--accent);">/store/' + esc(v.storeHandle) + '</a>' : '<span class="sub">no link yet</span>') + '</td>' +
+        '<td>' + esc(v.email || '') + '</td>' +
+        '<td>' + (v.views || 0).toLocaleString() + '</td>' +
+        '<td class="sub">' + (created ? created.toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric'}) : '') + '</td>' +
+      '</tr>';
+    }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-tertiary);padding:24px;">No stores</td></tr>';
+  }).catch(err => {
+    console.error(err);
+    $('vendorsBody').innerHTML = '<tr><td colspan="5" style="color:var(--danger);padding:20px;">Could not load stores: ' + esc(err.message) + '</td></tr>';
+  });
+}
+
+function renderOrders(orders){
+  const today = new Date(); today.setHours(0,0,0,0);
+  let revenue = 0, todayCount = 0;
+  orders.forEach(o => {
+    if (o.status !== 'refunded') revenue += Number(o.amount || 0);
+    const d = toDate(o.createdAt);
+    if (d && d >= today) todayCount++;
+  });
+  $('stOrders').textContent = orders.length;
+  $('stRevenue').textContent = fmtN(revenue);
+  $('stToday').textContent = todayCount;
+
+  $('ordersBody').innerHTML = orders.map(o => {
+    const d = toDate(o.createdAt);
+    const store = o.vendorHandle ? ' <a href="https://shop.rehoteq.com/store/' + esc(o.vendorHandle) + '" target="_blank" style="color:var(--accent);font-size:11px;">view</a>' : '';
+    return '<tr>' +
+      '<td class="sub">' + fmtWhen(d) + '</td>' +
+      '<td>' + esc(o.storeName || 'Store') + store + '</td>' +
+      '<td>' + esc(o.productName) + (o.qty && o.qty > 1 ? ' ×' + o.qty : '') + '</td>' +
+      '<td>' + esc(o.buyerName) + '<br><span class="sub">' + esc(o.buyerPhone) + '</span></td>' +
+      '<td><strong>' + fmtN(o.amount) + '</strong></td>' +
+      '<td class="sub" style="max-width:150px;word-break:break-all;">' + esc(o.txRef) + '</td>' +
+      '<td>' + badge(o.status) + '</td>' +
+    '</tr>';
+  }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-tertiary);padding:24px;">No orders yet — the whole platform is quiet</td></tr>';
+}
+</script>
+</body>
+</html>

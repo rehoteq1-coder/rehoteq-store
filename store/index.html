@@ -839,7 +839,9 @@ function esc(x) {
 }
 
 function priceOf(p) {
-  return (p && p.onSale && p.salePrice) ? p.salePrice : ((p && p.price) || 0);
+  const raw = (p && p.onSale && p.salePrice) ? p.salePrice : ((p && p.price) || 0);
+  const n = Number(raw);
+  return isNaN(n) ? 0 : n;
 }
 
 // ================= CHECKOUT (Flutterwave) =================
@@ -938,6 +940,7 @@ async function onPaySuccess(data, buyer) {
   }
   const order = {
     vendorId: vendorData.id,
+    vendorEmail: String(vendorData.email || '').toLowerCase(),
     vendorHandle: getVendorHandle(),
     storeName: vendorData.storeName || vendorData.name || '',
     vendorWhatsapp: (vendorData.whatsapp || '').replace(/\D/g, ''),
