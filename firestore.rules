@@ -1,14 +1,54 @@
-// Rehoteq Stores v2 — reference rules for Phase 1 (Flutterwave orders).
-// NOTE: these are NOT deployed automatically. The live rules are managed in the
-// Firebase console. To switch Phase 1 on, ADD the /orders block below to the
-// existing rules in console.firebase.google.com (rehoteq-store-v2) -> Firestore
-// Database -> Rules, keeping whatever is already there.
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Keep existing behaviour (public reads, signed-in vendor writes) and add:
+
+    // ---------- VENDORS ----------
+    match /vendors/{vendorId} {
+      // Storefronts are public: anyone can read a vendor's profile
+      allow read: if true;
+
+      // A vendor creates and edits only their own store document
+      allow create, update: if request.auth != null
+        && request.auth.uid == vendorId;
+
+      // Visitors may only bump the view counter, and only by one
+      allow update: if request.auth == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
+        && ((!('views' in resource.data) && request.resource.data.views == 1)
+            || request.resource.data.views == resource.data.views + 1);
+
+      // Store documents are never deleted through the app
+      allow delete: if false;
+
+      // ---------- PRODUCTS, GROUPS, REVIEWS inside a store ----------
+      match /{subDoc=**} {
+        allow read: if true;
+        allow write: if request.auth != null
+          && request.auth.uid == vendorId;
+      }
+
+      // Buyers can leave a review on any store
+      match /reviews/{reviewId} {
+        allow create: if request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 5
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.stars is number
+          && request.resource.data.stars >= 1
+          && request.resource.data.stars <= 5
+          && request.resource.data.verified == false;
+        allow read: if true;
+        allow update, delete: if request.auth != null
+          && request.auth.uid == vendorId;
+      }
+    }
+
+    // ---------- ORDERS (Flutterwave checkout) ----------
     match /orders/{orderId} {
-      // Buyers (not signed in) may create an order doc after a successful payment
+      // Anyone can record a paid order: the checkout writes it after payment
       allow create: if request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.amount < 100000000
@@ -19,18 +59,40 @@ service cloud.firestore {
         && request.resource.data.productName.size() <= 200
         && request.resource.data.txRef is string
         && request.resource.data.txRef.size() <= 100;
-      // Single order read by unguessable doc id (buyer order tracking)
+
+      // A single order can be read by its unguessable reference
       allow get: if true;
-      // Vendors may list only their own orders
+
+      // Vendors list only their own orders
       allow list: if request.auth != null
-        && resource.data.vendorId == request.auth.uid
-        && request.query.limit <= 200;
-      // Vendors update status on their own orders only
+        && resource.data.vendorId == request.auth.uid;
+
+      // Vendors move their own orders through the status ladder
       allow update: if request.auth != null
         && resource.data.vendorId == request.auth.uid
         && request.resource.data.vendorId == resource.data.vendorId
         && request.resource.data.status in ['paid', 'confirmed', 'delivered', 'refunded'];
+
+      // Orders are history: never deleted, and the order owner never changes
       allow delete: if false;
+    }
+
+    // ---------- SUPPORT MESSAGES ----------
+    match /support_messages/{msgId} {
+      allow create: if request.auth != null
+        && request.resource.data.vendorId == request.auth.uid;
+      allow read: if request.auth != null
+        && resource.data.vendorId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ---------- PLAN UPGRADE TRANSACTIONS ----------
+    match /transactions/{txId} {
+      allow create: if request.auth != null
+        && request.resource.data.vendorId == request.auth.uid;
+      allow read: if request.auth != null
+        && resource.data.vendorId == request.auth.uid;
+      allow update, delete: if false;
     }
   }
 }
