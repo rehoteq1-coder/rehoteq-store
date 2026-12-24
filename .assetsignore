@@ -2,5 +2,6 @@
 .gitignore
 README.md
 wrangler.toml
+worker.js
 scripts
 node_modules
