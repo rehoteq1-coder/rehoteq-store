@@ -851,6 +851,9 @@ select.input{cursor:pointer;}
                   <label class="input-label">Password</label>
                   <input class="input" id="authPassword" type="password" placeholder="••••••••" required minlength="6">
                 </div>
+                <div class="input-group" id="forgotGroup" style="text-align:right;margin-top:-8px;">
+                  <a href="#" onclick="forgotPassword();return false;" style="font-size:13px;font-weight:500;color:#7c5cff;text-decoration:none;">Forgot password?</a>
+                </div>
                 <button type="submit" class="btn btn-primary w-full btn-lg" id="authBtn">
                   <span id="authBtnText">Sign in</span>
                 </button>
@@ -1317,9 +1320,28 @@ function toggleAuthMode() {
   $('authCardSub').textContent = isSignup ? 'Start selling online in minutes' : 'Sign in to manage your store';
   $('authBtnText').textContent = isSignup ? 'Create account' : 'Sign in';
   $('nameGroup').style.display = isSignup ? 'block' : 'none';
+  $('forgotGroup').style.display = isSignup ? 'none' : 'block';
   $('authFooter').innerHTML = isSignup
     ? 'Already have an account? <a onclick="toggleAuthMode()">Sign in</a>'
     : 'Don\'t have an account? <a onclick="toggleAuthMode()">Create one</a>';
+}
+
+// Forgot password: send a Firebase reset email for the address in the field
+async function forgotPassword() {
+  const email = $('authEmail').value.trim();
+  if (!email) { showToast('Enter your email above first, then tap Forgot password'); return; }
+  if (!auth) { showToast('Firebase not initialized'); return; }
+  try {
+    await auth.sendPasswordResetEmail(email);
+    showToast('✅ Password reset email sent to ' + email);
+  } catch(err) {
+    const msgs = {
+      'auth/invalid-email': 'Please enter a valid email address',
+      'auth/too-many-requests': 'Too many attempts — try again in a bit',
+      'auth/missing-email': 'Enter your email above first',
+    };
+    showToast(msgs[err.code] || 'Could not send the reset email — check the address and try again');
+  }
 }
 
 $('authForm').addEventListener('submit', async function(e) {
