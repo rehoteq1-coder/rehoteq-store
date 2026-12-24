@@ -1291,6 +1291,7 @@ async function uploadToCloudinary(file, folder, onProgress) {
 
 // ================= STATE =================
 let currentUser = null;
+let dashOrdersList = [];
 let vendorData = null;
 let products = [];
 let groups = [];
@@ -1593,6 +1594,56 @@ async function loadMyMessages() {
   }
 }
 
+// ================= ORDERS (Flutterwave checkout) =================
+function esc(x) {
+  return String(x == null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderDashOrders() {
+  const rows = dashOrdersList.map(o => {
+    const d = toDate(o.createdAt);
+    let when = '';
+    if (d) {
+      when = d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) + ', ' +
+             d.toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' });
+    }
+    let badge;
+    if (o.status === 'delivered') {
+      badge = '<span class="status-badge status-delivered">\u25cf Delivered</span>';
+    } else if (o.status === 'refunded') {
+      badge = '<span class="status-badge status-pending">\u25cf Refunded</span>';
+    } else {
+      badge = '<span class="status-badge status-pending">\u25cf Paid</span>';
+    }
+    const act = (o.status === 'paid')
+      ? '<button class="btn btn-sm btn-ghost" style="margin-top:6px;" onclick="markDelivered(\'' + o.id + '\')">Mark delivered</button>'
+      : '';
+    return '<tr>' +
+      '<td>' + esc(o.buyerName) + '<br><span style="font-size:11px;color:var(--text-tertiary);">' + esc(o.buyerPhone) + '</span>' +
+        (when ? '<br><span style="font-size:10px;color:var(--text-tertiary);">' + esc(when) + '</span>' : '') + '</td>' +
+      '<td>' + esc(o.productName) + '<br><span style="font-size:10px;color:var(--text-tertiary);">Ref ' + esc(o.txRef) + '</span></td>' +
+      '<td>\u20a6' + (o.amount || 0).toLocaleString() + '</td>' +
+      '<td>' + badge + act + '</td>' +
+    '</tr>';
+  }).join('');
+  $('ordersTable').innerHTML = rows ||
+    '<tr><td colspan="4" style="text-align:center; color:var(--text-tertiary); padding:24px;">No orders yet \u2014 share your store link to get your first sale</td></tr>';
+}
+
+async function markDelivered(id) {
+  if (!db) return;
+  try {
+    await db.collection('orders').doc(id).update({
+      status: 'delivered',
+      deliveredAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    showToast('\u2705 Marked as delivered');
+  } catch(err) {
+    console.error('Mark delivered error:', err);
+    showToast('Could not update \u2014 try again');
+  }
+}
+
 // ================= DATA LOADING =================
 async function loadVendorData() {
   if (!db || !currentUser) return;
@@ -1642,6 +1693,15 @@ async function loadVendorData() {
       renderAdminGroups();
       $('dashGroups').textContent = groups.length;
     }, err => console.error('Groups listener error:', err));
+
+  // Real-time listener for orders (from Flutterwave checkout on the store page)
+  db.collection('orders').where('vendorId', '==', currentUser.uid)
+    .onSnapshot(snap => {
+      dashOrdersList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      dashOrdersList.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+      renderDashOrders();
+      $('dashOrders').textContent = dashOrdersList.length;
+    }, err => console.error('Orders listener error:', err));
 }
 
 function populateSettings() {

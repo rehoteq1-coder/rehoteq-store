@@ -308,9 +308,49 @@ body::before{content:'';position:fixed;inset:0;z-index:-2;pointer-events:none;
       <div class="modal-name" id="modalName">Product</div>
       <div class="modal-price" id="modalPrice">₦0</div>
       <div class="modal-desc" id="modalDesc">Description</div>
-      <div class="modal-actions">
-        <button class="nav-btn nav-btn-primary" id="modalOrder" style="flex:1; justify-content:center;">Order on WhatsApp</button>
-        <button class="nav-btn" onclick="closeModal()" style="flex:1; justify-content:center;">Close</button>
+      <div class="modal-actions" style="flex-direction:column;">
+        <button class="nav-btn nav-btn-primary" id="modalPayBtn" style="width:100%; justify-content:center; display:none;" onclick="startPayFlow()">Pay now</button>
+        <button class="nav-btn nav-btn-primary" id="modalOrder" style="width:100%; justify-content:center;">Order on WhatsApp</button>
+        <button class="nav-btn" onclick="closeModal()" style="width:100%; justify-content:center;">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Buyer details modal (payment step 1) -->
+<div class="modal-overlay" id="buyerModal">
+  <div class="modal-box" style="max-width:420px;">
+    <div class="modal-body" style="padding:24px;">
+      <div class="modal-name" style="font-size:18px;">Complete your order</div>
+      <div class="modal-desc" id="buyerItemLine" style="margin-top:4px;">Item</div>
+      <div style="margin-top:14px; display:flex; flex-direction:column; gap:10px;">
+        <input id="buyerName" type="text" placeholder="Your full name" style="padding:12px 14px;border-radius:12px;border:1px solid var(--border2);background:var(--glass);color:var(--text-primary);font-size:14px;width:100%;outline:none;">
+        <input id="buyerPhone" type="tel" placeholder="Phone number (e.g. 08012345678)" style="padding:12px 14px;border-radius:12px;border:1px solid var(--border2);background:var(--glass);color:var(--text-primary);font-size:14px;width:100%;outline:none;">
+        <input id="buyerEmail" type="email" placeholder="Email for your receipt (optional)" style="padding:12px 14px;border-radius:12px;border:1px solid var(--border2);background:var(--glass);color:var(--text-primary);font-size:14px;width:100%;outline:none;">
+      </div>
+      <div class="modal-actions" style="flex-direction:column; margin-top:16px;">
+        <button class="nav-btn nav-btn-primary" id="buyerPayBtn" style="width:100%; justify-content:center;" onclick="confirmPay()">Pay securely now</button>
+        <button class="nav-btn" style="width:100%; justify-content:center;" onclick="hideModal('buyerModal')">Cancel</button>
+      </div>
+      <div style="font-size:11px; color:var(--text-tertiary); margin-top:10px; text-align:center;">Paid securely through Flutterwave: card, bank transfer or USSD</div>
+    </div>
+  </div>
+</div>
+
+<!-- Order success modal -->
+<div class="modal-overlay" id="successModal">
+  <div class="modal-box" style="max-width:420px;">
+    <div class="modal-body" style="padding:24px; text-align:center;">
+      <div style="font-size:40px;">&#127881;</div>
+      <div class="modal-name" style="font-size:18px; margin-top:6px;">Payment received!</div>
+      <div class="modal-desc" id="successLine" style="margin-top:6px;">Your order is in.</div>
+      <div style="margin-top:10px; padding:10px 12px; border:1px dashed var(--border2); border-radius:12px; font-size:12px; color:var(--text-secondary);">
+        Order ref: <strong id="successRef" style="color:var(--text-primary);"></strong><br>
+        <span style="font-size:11px;">Keep this ref safe, the vendor uses it to confirm your order.</span>
+      </div>
+      <div class="modal-actions" style="flex-direction:column; margin-top:16px;">
+        <button class="nav-btn nav-btn-primary" id="notifyVendorBtn" style="width:100%; justify-content:center;">Send order to vendor on WhatsApp</button>
+        <button class="nav-btn" style="width:100%; justify-content:center;" onclick="hideModal('successModal')">Done</button>
       </div>
     </div>
   </div>
@@ -336,6 +376,12 @@ try {
     db = firebase.firestore();
   }
 } catch(e) { console.log("Firebase not configured"); }
+
+// ================= PAYMENTS (Flutterwave) =================
+// Paste the Flutterwave PUBLIC key (starts with FLWPUBK) here to turn the
+// Pay now button on for every store. Leave it empty and only WhatsApp
+// ordering shows. NEVER put the SECRET key in this file.
+const FLW_PUBLIC_KEY = '';
 
 // ================= STATE =================
 let vendorData = null;
@@ -748,9 +794,12 @@ function startHeroSlider() {
 }
 
 // ================= PRODUCT MODAL =================
+let modalProduct = null;
+
 function showProductModal(index) {
   const p = products[index];
   if (!p) return;
+  modalProduct = p;
   $('modalName').textContent = p.name;
   $('modalPrice').textContent = '₦' + (p.price || 0).toLocaleString();
   $('modalDesc').textContent = p.desc || 'No description available.';
@@ -765,6 +814,12 @@ function showProductModal(index) {
       window.open('https://wa.me/' + vendorData.whatsapp.replace(/\D/g,'') + '?text=' + encodeURIComponent(msg), '_blank');
     }
   };
+  // Pay button: only when the store has a Flutterwave key configured
+  const payReady = !!FLW_PUBLIC_KEY;
+  $('modalPayBtn').style.display = payReady ? 'flex' : 'none';
+  $('modalPayBtn').textContent = 'Pay now · ₦' + priceOf(p).toLocaleString();
+  $('modalPayBtn').className = payReady ? 'nav-btn nav-btn-primary' : 'nav-btn';
+  $('modalOrder').className = payReady ? 'nav-btn' : 'nav-btn nav-btn-primary';
   $('productModal').classList.add('show');
   document.body.style.overflow = 'hidden';
 }
@@ -772,6 +827,154 @@ function showProductModal(index) {
 function closeModal() {
   $('productModal').classList.remove('show');
   document.body.style.overflow = '';
+}
+
+function hideModal(id) {
+  $(id).classList.remove('show');
+  document.body.style.overflow = '';
+}
+
+function esc(x) {
+  return String(x == null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function priceOf(p) {
+  return (p && p.onSale && p.salePrice) ? p.salePrice : ((p && p.price) || 0);
+}
+
+// ================= CHECKOUT (Flutterwave) =================
+let payProduct = null;
+let payCompleted = false;
+
+function startPayFlow() {
+  if (!FLW_PUBLIC_KEY) {
+    showToast('Online payment is being set up \u2014 order via WhatsApp for now');
+    return;
+  }
+  if (!vendorData) { showToast('Store is still loading'); return; }
+  payProduct = modalProduct;
+  closeModal();
+  $('buyerItemLine').textContent = payProduct.name + ' · ₦' + priceOf(payProduct).toLocaleString();
+  $('buyerName').value = '';
+  $('buyerPhone').value = '';
+  $('buyerEmail').value = '';
+  $('buyerModal').classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+
+function loadFlwScript() {
+  if (window.FlutterwaveCheckout) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://checkout.flutterwave.com/v3.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('load-failed'));
+    document.head.appendChild(s);
+  });
+}
+
+async function confirmPay() {
+  const name = $('buyerName').value.trim();
+  const phone = $('buyerPhone').value.trim();
+  const email = $('buyerEmail').value.trim();
+  if (!name || !phone) { showToast('Please fill in your name and phone number'); return; }
+  if (!payProduct) { showToast('Open the item again and tap Pay now'); return; }
+  if (!db) { showToast('Store not connected \u2014 try WhatsApp instead'); return; }
+
+  const btn = $('buyerPayBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div>';
+  try {
+    await loadFlwScript();
+  } catch(e) {
+    showToast('Could not load payment \u2014 check your network and try again');
+    btn.disabled = false;
+    btn.textContent = 'Pay securely now';
+    return;
+  }
+  btn.disabled = false;
+  btn.textContent = 'Pay securely now';
+
+  const txRef = 'RQ-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  payCompleted = false;
+  const amount = priceOf(payProduct);
+  const vendorName = vendorData.storeName || vendorData.name || 'Store';
+  try {
+    window.FlutterwaveCheckout({
+      public_key: FLW_PUBLIC_KEY,
+      tx_ref: txRef,
+      amount: amount,
+      currency: 'NGN',
+      payment_options: 'card,banktransfer,ussd',
+      customer: {
+        email: email || ('buyer' + phone.replace(/\D/g,'').slice(-9) + '@orders.rehoteq.com'),
+        phonenumber: phone,
+        name: name
+      },
+      customizations: {
+        title: vendorName,
+        description: payProduct.name
+      },
+      callback: function(data) {
+        payCompleted = true;
+        onPaySuccess(data, { name: name, phone: phone, email: email, txRef: txRef, amount: amount });
+      },
+      onclose: function() {
+        if (!payCompleted) showToast('Payment cancelled');
+      }
+    });
+  } catch(e) {
+    showToast('Payment could not start \u2014 try again or order via WhatsApp');
+  }
+}
+
+async function onPaySuccess(data, buyer) {
+  const p = payProduct;
+  payProduct = null;
+  hideModal('buyerModal');
+  if (!data || data.status !== 'successful') {
+    showToast('Payment not completed');
+    return;
+  }
+  const order = {
+    vendorId: vendorData.id,
+    vendorHandle: getVendorHandle(),
+    storeName: vendorData.storeName || vendorData.name || '',
+    vendorWhatsapp: (vendorData.whatsapp || '').replace(/\D/g, ''),
+    productId: p.id || '',
+    productName: p.name,
+    qty: 1,
+    unitPrice: priceOf(p),
+    amount: buyer.amount,
+    currency: 'NGN',
+    buyerName: buyer.name,
+    buyerPhone: buyer.phone,
+    buyerEmail: buyer.email || '',
+    txRef: buyer.txRef,
+    flwTransactionId: String(data.transaction_id || ''),
+    status: 'paid',
+    verified: false,
+    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  };
+  try {
+    await db.collection('orders').add(order);
+  } catch(err) {
+    console.error('Order save error:', err);
+    showToast('Paid, but logging failed \u2014 WhatsApp the vendor with ref ' + order.txRef);
+    return;
+  }
+  $('successLine').textContent = p.name + ' · ₦' + order.amount.toLocaleString() + ' from ' + order.storeName;
+  $('successRef').textContent = order.txRef;
+  const wa = order.vendorWhatsapp;
+  if (wa) {
+    const msg = 'New paid order on Rehoteq Stores!\nItem: ' + p.name + '\nAmount: ₦' + order.amount.toLocaleString() + '\nRef: ' + order.txRef + '\nBuyer: ' + order.buyerName + ' (' + order.buyerPhone + ')';
+    $('notifyVendorBtn').onclick = () => window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank');
+    $('notifyVendorBtn').style.display = 'flex';
+  } else {
+    $('notifyVendorBtn').style.display = 'none';
+  }
+  $('successModal').classList.add('show');
+  document.body.style.overflow = 'hidden';
 }
 
 $('productModal').addEventListener('click', function(e) {
