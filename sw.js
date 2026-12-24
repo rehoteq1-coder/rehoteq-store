@@ -87,8 +87,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'Rehoteq Stores';
   const options = {
     body: data.body || 'You have a new notification',
-    icon: 'data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23111'/%3E%3Ctext x='96' y='120' font-size='100' fill='%23fff' text-anchor='middle' font-family='Arial'%3ER%3C/text%3E%3C/svg%3E',
-    badge: 'data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23111'/%3E%3Ctext x='96' y='120' font-size='100' fill='%23fff' text-anchor='middle' font-family='Arial'%3ER%3C/text%3E%3C/svg%3E',
+    icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23111'/%3E%3Ctext x='96' y='120' font-size='100' fill='%23fff' text-anchor='middle' font-family='Arial'%3ER%3C/text%3E%3C/svg%3E",
+    badge: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23111'/%3E%3Ctext x='96' y='120' font-size='100' fill='%23fff' text-anchor='middle' font-family='Arial'%3ER%3C/text%3E%3C/svg%3E",
     tag: data.tag || 'general',
     requireInteraction: false,
     data: data

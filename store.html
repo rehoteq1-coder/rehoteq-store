@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rehoteq Store</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+:root{
+  --bg:#ffffff;--bg2:#f8f8fc;--surface:rgba(255,255,255,0.7);--border:rgba(0,0,0,0.08);--border2:rgba(0,0,0,0.12);
+  --text-primary:#0a0a14;--text-secondary:#5c5c7a;--text-tertiary:#9898b0;--text-quaternary:#c4c4d8;
+  --hover:rgba(0,0,0,0.04);--positive:#00b86b;--warning:#f5a623;--danger:#ff3b5c;
+  --accent:#6c63ff;--accent2:#a78bfa;--accent3:#38bdf8;--gold:#f5c842;
+  --glass:rgba(255,255,255,0.65);--glass2:rgba(255,255,255,0.4);
+  --shadow-sm:0 2px 12px rgba(0,0,0,0.06);--shadow-md:0 8px 32px rgba(0,0,0,0.1);--shadow-lg:0 20px 60px rgba(0,0,0,0.12);
+  --font-sans:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,sans-serif;
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#07070f;--bg2:#0d0d1a;--surface:rgba(15,15,30,0.8);--border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.12);
+  --text-primary:#f0f0ff;--text-secondary:#9898c0;--text-tertiary:#5c5c80;--text-quaternary:#3a3a55;
+  --hover:rgba(255,255,255,0.05);--positive:#00e87a;--glass:rgba(15,15,30,0.7);
+  --shadow-sm:0 2px 12px rgba(0,0,0,0.3);--shadow-md:0 8px 32px rgba(0,0,0,0.4);--shadow-lg:0 20px 60px rgba(0,0,0,0.5);}
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{font-family:var(--font-sans);background:var(--bg);color:var(--text-primary);min-height:100vh;-webkit-font-smoothing:antialiased;}
+img{max-width:100%;display:block;}
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+
+/* MAGIC BG */
+body::before{content:'';position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:radial-gradient(ellipse 80% 60% at 20% -10%,rgba(108,99,255,0.1) 0%,transparent 55%),
+             radial-gradient(ellipse 60% 50% at 85% 110%,rgba(56,189,248,0.08) 0%,transparent 55%),var(--bg);}
+@media(prefers-color-scheme:dark){body::before{background:radial-gradient(ellipse 80% 60% at 20% -10%,rgba(108,99,255,0.18) 0%,transparent 55%),radial-gradient(ellipse 60% 50% at 85% 110%,rgba(56,189,248,0.12) 0%,transparent 55%),var(--bg);}}
+
+.container{max-width:820px;margin:0 auto;padding:0 18px;}
+.hidden{display:none!important;}
+
+/* LOADER */
+.loader-wrap{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:300;transition:opacity 0.5s;}
+.loader-wrap.hidden{opacity:0;pointer-events:none;}
+.loader-ring{width:44px;height:44px;border:3px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.loader-text{margin-top:16px;font-size:13px;color:var(--text-secondary);font-weight:500;}
+
+/* NAV */
+.store-nav{position:sticky;top:0;z-index:50;background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-bottom:1px solid var(--border);}
+.store-nav-inner{height:60px;display:flex;align-items:center;justify-content:space-between;}
+.store-nav-logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:15px;letter-spacing:-0.3px;}
+.store-nav-logo-icon{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;box-shadow:0 4px 12px rgba(108,99,255,0.35);}
+.store-nav-logo span{color:var(--text-secondary);font-weight:400;}
+.nav-actions{display:flex;gap:8px;}
+.nav-btn{padding:7px 16px;border-radius:50px;border:1px solid var(--border2);background:var(--glass);backdrop-filter:blur(8px);color:var(--text-primary);font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all 0.2s;}
+.nav-btn:hover{border-color:var(--accent);color:var(--accent);}
+.nav-btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-color:transparent;box-shadow:0 4px 14px rgba(108,99,255,0.35);}
+.nav-btn-primary:hover{opacity:0.9;transform:translateY(-1px);}
+
+/* HERO */
+.hero{position:relative;width:100%;height:340px;border-radius:24px;overflow:hidden;margin:18px 0 32px;border:1px solid var(--border);box-shadow:var(--shadow-lg);}
+.hero-slide{position:absolute;inset:0;opacity:0;transition:opacity 1s cubic-bezier(0.4,0,0.2,1);display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,rgba(108,99,255,0.2) 0%,rgba(56,189,248,0.15) 50%,rgba(167,139,250,0.15) 100%),var(--bg2);}
+.hero-slide.active{opacity:1;}
+.hero-slide img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;}
+.hero-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.05) 0%,rgba(0,0,0,0.5) 100%);z-index:2;}
+.hero-content{position:relative;z-index:3;text-align:center;padding:36px;}
+.hero-logo{width:84px;height:84px;border-radius:22px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;margin:0 auto 18px;box-shadow:0 8px 32px rgba(108,99,255,0.45);}
+.hero-title{font-size:30px;font-weight:800;letter-spacing:-0.8px;text-shadow:0 2px 12px rgba(0,0,0,0.3);}
+.hero-sub{font-size:14px;margin-top:8px;opacity:0.85;}
+.hero-dots{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:7px;z-index:4;padding:6px 10px;border-radius:20px;background:rgba(0,0,0,0.25);backdrop-filter:blur(4px);}
+.hero-dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,0.4);cursor:pointer;transition:all 0.35s;}
+.hero-dot.active{background:#fff;width:26px;border-radius:4px;box-shadow:0 0 8px rgba(255,255,255,0.5);}
+
+/* STORE INFO */
+.store-info{text-align:center;margin-bottom:36px;}
+.store-name{font-size:26px;font-weight:800;letter-spacing:-0.7px;}
+.store-bio{font-size:14px;color:var(--text-secondary);margin-top:8px;max-width:500px;margin-left:auto;margin-right:auto;line-height:1.7;}
+.store-socials{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap;}
+.social-btn{padding:8px 18px;border-radius:50px;border:1px solid var(--border2);background:var(--glass);backdrop-filter:blur(12px);color:var(--text-secondary);font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all 0.2s;}
+.social-btn:hover{border-color:var(--accent);color:var(--accent);background:rgba(108,99,255,0.06);transform:translateY(-2px);}
+
+/* SECTION */
+.section{margin-bottom:40px;}
+.section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;}
+.section-title{font-size:18px;font-weight:800;letter-spacing:-0.4px;}
+.section-count{font-size:12px;color:var(--text-tertiary);font-weight:600;}
+
+/* FEATURED */
+.featured{display:grid;grid-template-columns:1fr 1fr;gap:0;border-radius:24px;overflow:hidden;border:1px solid var(--border);margin-bottom:32px;background:var(--glass);backdrop-filter:blur(16px);box-shadow:var(--shadow-md);}
+.featured-img{min-height:280px;background:linear-gradient(135deg,rgba(108,99,255,0.1),rgba(56,189,248,0.07));display:flex;align-items:center;justify-content:center;color:var(--text-quaternary);position:relative;overflow:hidden;}
+.featured-img img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transition:transform 0.6s ease;}
+.featured:hover .featured-img img{transform:scale(1.04);}
+.featured-info{padding:32px;display:flex;flex-direction:column;justify-content:center;}
+.featured-label{font-size:10px;color:var(--accent);text-transform:uppercase;letter-spacing:1.2px;margin-bottom:10px;font-weight:700;}
+.featured-name{font-size:22px;font-weight:800;margin-bottom:10px;line-height:1.25;letter-spacing:-0.4px;}
+.featured-price{font-size:30px;font-weight:800;margin-bottom:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:-1px;}
+.featured-desc{font-size:13px;color:var(--text-secondary);margin-bottom:22px;line-height:1.7;}
+.featured-actions{display:flex;gap:10px;flex-wrap:wrap;}
+
+/* PRODUCT GRID */
+.product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:16px;}
+.product-card{border-radius:20px;overflow:hidden;border:1px solid var(--border);background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:all 0.35s cubic-bezier(0.4,0,0.2,1);cursor:pointer;}
+.product-card:hover{transform:translateY(-8px) scale(1.01);box-shadow:var(--shadow-lg),0 0 0 1px rgba(108,99,255,0.2);border-color:rgba(108,99,255,0.25);}
+.product-img{width:100%;height:185px;background:linear-gradient(135deg,rgba(108,99,255,0.07),rgba(56,189,248,0.05));display:flex;align-items:center;justify-content:center;color:var(--text-quaternary);position:relative;overflow:hidden;}
+.product-img img{width:100%;height:100%;object-fit:cover;transition:transform 0.5s ease;}
+.product-card:hover .product-img img{transform:scale(1.07);}
+.product-img::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(0,0,0,0.08) 100%);}
+.product-badge{position:absolute;top:10px;left:10px;padding:4px 10px;border-radius:8px;font-size:10px;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;z-index:2;box-shadow:0 2px 8px rgba(108,99,255,0.4);}
+.product-info{padding:14px 15px 18px;}
+.product-name{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.product-price{font-size:15px;font-weight:800;margin-top:5px;color:var(--accent);}
+.product-desc{font-size:11px;color:var(--text-secondary);margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5;}
+
+/* GROUPS */
+.group-card{display:flex;align-items:center;gap:16px;border:1px solid var(--border);border-radius:18px;padding:20px;background:var(--glass);backdrop-filter:blur(12px);transition:all 0.25s;cursor:pointer;margin-bottom:12px;}
+.group-card:hover{border-color:rgba(108,99,255,0.3);transform:translateX(5px);box-shadow:var(--shadow-sm);}
+.group-icon{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,rgba(108,99,255,0.12),rgba(56,189,248,0.08));display:flex;align-items:center;justify-content:center;color:var(--accent);flex-shrink:0;}
+.group-details{flex:1;min-width:0;}
+.group-name{font-size:14px;font-weight:700;}
+.group-meta{font-size:12px;color:var(--text-secondary);margin-top:3px;}
+.group-progress-wrap{margin-top:8px;}
+.group-progress-bg{height:5px;border-radius:3px;background:var(--border);overflow:hidden;}
+.group-progress-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width 0.6s ease;}
+.group-progress-text{font-size:11px;color:var(--text-secondary);margin-top:4px;}
+.group-join{padding:9px 20px;border-radius:50px;border:1.5px solid var(--accent);background:rgba(108,99,255,0.08);color:var(--accent);font-size:12px;font-weight:700;cursor:pointer;transition:all 0.2s;}
+.group-join:hover{background:var(--accent);color:#fff;box-shadow:0 4px 16px rgba(108,99,255,0.35);}
+
+/* REVIEWS */
+.review-card{border:1px solid var(--border);border-radius:18px;padding:20px;margin-bottom:14px;background:var(--glass);backdrop-filter:blur(12px);transition:all 0.2s;}
+.review-card:hover{border-color:rgba(108,99,255,0.25);box-shadow:var(--shadow-sm);}
+.review-top{display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+.review-avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex-shrink:0;}
+.review-name-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.review-name{font-size:14px;font-weight:700;}
+.review-verified{font-size:10px;color:var(--positive);font-weight:700;background:rgba(0,184,107,0.1);padding:2px 8px;border-radius:10px;}
+.review-stars{color:var(--gold);font-size:14px;margin-top:2px;}
+.review-text{font-size:13px;color:var(--text-secondary);line-height:1.65;}
+.review-date{font-size:11px;color:var(--text-tertiary);margin-top:8px;}
+
+/* FOOTER */
+.store-footer{text-align:center;padding:48px 20px;border-top:1px solid var(--border);margin-top:48px;}
+.footer-logo{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800;font-size:15px;color:var(--text-secondary);margin-bottom:10px;}
+.footer-logo-icon{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;}
+.footer-text{font-size:12px;color:var(--text-tertiary);}
+
+/* EMPTY */
+.empty{text-align:center;padding:48px 20px;color:var(--text-tertiary);font-size:13px;}
+
+/* TOAST */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--text-primary);color:var(--bg);padding:13px 26px;border-radius:50px;font-size:13px;font-weight:700;opacity:0;transition:all 0.35s cubic-bezier(0.4,0,0.2,1);z-index:200;pointer-events:none;box-shadow:var(--shadow-lg);}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.toast.success{background:linear-gradient(135deg,#00b86b,#00e87a);color:#fff;}
+.toast.error{background:linear-gradient(135deg,#ff3b5c,#ff6b6b);color:#fff;}
+
+/* PRODUCT MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.55);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;z-index:100;padding:20px;opacity:0;transition:opacity 0.25s;}
+.modal-overlay.show{display:flex;opacity:1;}
+.modal-box{background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-radius:28px;border:1px solid var(--border2);width:100%;max-width:440px;max-height:90vh;overflow-y:auto;padding:0;transform:translateY(16px);transition:transform 0.35s cubic-bezier(0.4,0,0.2,1);box-shadow:var(--shadow-lg);}
+.modal-overlay.show .modal-box{transform:translateY(0);}
+.modal-img{width:100%;height:260px;background:linear-gradient(135deg,rgba(108,99,255,0.1),rgba(56,189,248,0.07));display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;border-radius:28px 28px 0 0;}
+.modal-img img{width:100%;height:100%;object-fit:cover;}
+.modal-body{padding:26px;}
+.modal-name{font-size:20px;font-weight:800;letter-spacing:-0.4px;margin-bottom:8px;}
+.modal-price{font-size:26px;font-weight:800;margin-bottom:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.modal-desc{font-size:13px;color:var(--text-secondary);line-height:1.7;margin-bottom:22px;}
+.modal-actions{display:flex;gap:10px;}
+.modal-close{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,0.45);backdrop-filter:blur(8px);border:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px;transition:background 0.2s;}
+.modal-close:hover{background:rgba(0,0,0,0.65);}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:11px 22px;border-radius:50px;border:1.5px solid var(--border2);background:var(--glass);backdrop-filter:blur(12px);color:var(--text-primary);font-size:13px;font-weight:700;cursor:pointer;transition:all 0.2s;white-space:nowrap;font-family:inherit;}
+.btn:hover{background:var(--hover);transform:translateY(-1px);}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-color:transparent;box-shadow:0 4px 20px rgba(108,99,255,0.4);}
+.btn-primary:hover{opacity:0.9;box-shadow:0 8px 28px rgba(108,99,255,0.5);}
+.btn-sm{padding:7px 16px;font-size:12px;}
+
+/* REVIEW FORM */
+#writeReviewForm input,#writeReviewForm textarea{width:100%;padding:12px 14px;border:1.5px solid var(--border);border-radius:12px;background:var(--glass);color:var(--text-primary);font-size:13px;font-family:inherit;backdrop-filter:blur(8px);transition:border-color 0.2s;}
+#writeReviewForm input:focus,#writeReviewForm textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 4px rgba(108,99,255,0.1);}
+#starPicker span{transition:all 0.15s;display:inline-block;}
+#starPicker span:hover{transform:scale(1.2);}
+
+/* RESPONSIVE */
+@media(max-width:640px){
+  .hero{height:280px;}
+  .hero-title{font-size:22px;}
+  .featured{grid-template-columns:1fr;}
+  .featured-img{min-height:220px;}
+  .product-grid{grid-template-columns:repeat(2,1fr);gap:12px;}
+  .group-card{padding:14px;}
+}
+</style>
+<link rel="manifest" href="/manifest-public.json">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+
+<!-- Loader -->
+<div class="loader-wrap" id="loader">
+  <div class="loader-ring"></div>
+  <div class="loader-text">Loading store...</div>
+</div>
+
+<!-- Nav -->
+<nav class="store-nav">
+  <div class="container store-nav-inner">
+    <div class="store-nav-logo">
+      <div style="width:30px;height:30px;border-radius:8px;background:var(--text-primary);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;">R</div>
+      <span>Rehoteq</span> <span id="navStoreName">Store</span>
+    </div>
+    <div class="nav-actions">
+      <button class="nav-btn" id="shareBtn">Share</button>
+      <button class="nav-btn nav-btn-primary" id="contactBtn">Contact</button>
+    </div>
+  </div>
+</nav>
+
+<main class="container" style="padding-top:16px; padding-bottom:40px;">
+
+  <!-- Hero -->
+  <div class="hero" id="hero">
+    <div class="hero-slide active" id="heroSlide0">
+      <div class="hero-overlay"></div>
+      <div class="hero-content">
+        <div class="hero-logo" id="heroLogo">S</div>
+        <div class="hero-title" id="heroTitle">Store Name</div>
+        <div class="hero-sub" id="heroSub">Your store tagline</div>
+      </div>
+    </div>
+    <div class="hero-dots" id="heroDots"><div class="hero-dot active"></div></div>
+  </div>
+
+  <!-- Store Info -->
+  <div class="store-info">
+    <div class="store-name" id="storeName">Store Name</div>
+    <div class="store-bio" id="storeBio">Store description goes here.</div>
+    <div class="store-socials" id="storeSocials"></div>
+  </div>
+
+  <!-- Featured -->
+  <div class="section" id="featuredSection">
+    <div class="section-header"><div class="section-title">Featured</div></div>
+    <div class="featured" id="featuredCard">
+      <div class="featured-img" id="featuredImg">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      </div>
+      <div class="featured-info">
+        <div class="featured-label">Best Seller</div>
+        <div class="featured-name" id="featuredName">Product Name</div>
+        <div class="featured-price" id="featuredPrice">₦0</div>
+        <div class="featured-desc" id="featuredDesc">Description</div>
+        <div class="featured-actions">
+          <button class="nav-btn nav-btn-primary" id="featuredOrder">Order on WhatsApp</button>
+          <button class="nav-btn" onclick="showProductModal(0)">View details</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Products -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">All Products</div>
+      <div class="section-count" id="productCount">0 items</div>
+    </div>
+    <div class="product-grid" id="productGrid"></div>
+  </div>
+
+  <!-- Groups -->
+  <div class="section" id="groupsSection">
+    <div class="section-header">
+      <div class="section-title">Pay Small-Small (Ajo)</div>
+      <div class="section-count">Join a group & pay in installments</div>
+    </div>
+    <div id="groupsList"></div>
+  </div>
+
+  <!-- Reviews -->
+  <div class="section" id="reviewsSection">
+    <div class="section-header">
+      <div class="section-title">What Customers Say</div>
+      <div class="section-count" id="reviewAvg">4.8 ★</div>
+    </div>
+    <div id="reviewsList"></div>
+  </div>
+
+</main>
+
+<!-- Footer -->
+<div class="store-footer">
+  <div class="footer-logo"><div class="footer-logo-icon">R</div>Rehoteq Stores</div>
+  <div class="footer-text">Powered by Rehoteq Technologies · Your online shop, simplified</div>
+</div>
+
+<!-- Product Modal -->
+<div class="modal-overlay" id="productModal">
+  <div class="modal-box">
+    <div class="modal-img" id="modalImg">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-name" id="modalName">Product</div>
+      <div class="modal-price" id="modalPrice">₦0</div>
+      <div class="modal-desc" id="modalDesc">Description</div>
+      <div class="modal-actions">
+        <button class="nav-btn nav-btn-primary" id="modalOrder" style="flex:1; justify-content:center;">Order on WhatsApp</button>
+        <button class="nav-btn" onclick="closeModal()" style="flex:1; justify-content:center;">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ================= FIREBASE CONFIG =================
+const firebaseConfig = {
+  apiKey: "AIzaSyBAfKalJl3LCkl1s13hALSx4ZYRrfMub5M",
+  authDomain: "rehoteq-store-v2.firebaseapp.com",
+  projectId: "rehoteq-store-v2",
+  storageBucket: "rehoteq-store.firebasestorage.app",
+  messagingSenderId: "626105152025",
+  appId: "1:626105152025:web:04eccb7e1dd6adf67bb088"
+};
+
+let db;
+try {
+  if (firebaseConfig.apiKey !== "YOUR_API_KEY") {
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+  }
+} catch(e) { console.log("Firebase not configured"); }
+
+// ================= STATE =================
+let vendorData = null;
+let products = [];
+let groups = [];
+let reviews = [];
+let currentSlide = 0;
+let heroInterval = null;
+
+// ================= HELPERS =================
+function $(id) { return document.getElementById(id); }
+function toDate(val) {
+  if (!val) return null;
+  if (val.toDate) return val.toDate();
+  const d = new Date(val);
+  return isNaN(d) ? null : d;
+}
+function showToast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// Parse URL: ?vendor=handle or path /store/handle
+function getVendorHandle() {
+  const params = new URLSearchParams(window.location.search);
+  const fromQuery = params.get('vendor');
+  if (fromQuery) return fromQuery;
+  const path = window.location.pathname;
+  const match = path.match(/\/store\/([^/]+)/);
+  return match ? match[1] : 'bellafashion';
+}
+
+// ================= LOAD DATA =================
+async function loadStore() {
+  const handle = getVendorHandle();
+  $('navStoreName').textContent = handle;
+  document.title = handle + ' — Rehoteq Store';
+
+  if (!db) {
+    // Demo mode
+    loadDemoData();
+    return;
+  }
+
+  try {
+    // Find vendor by handle
+    const snap = await db.collection('vendors').where('storeHandle', '==', handle).limit(1).get();
+    if (snap.empty) {
+      $('loader').innerHTML = '<div style="text-align:center;"><div style="font-size:48px;margin-bottom:16px;">🏪</div><div style="font-size:18px;font-weight:600;margin-bottom:8px;">Store not found</div><div style="color:var(--text-secondary);">This store does not exist or has been removed.</div></div>';
+      return;
+    }
+    const doc = snap.docs[0];
+    vendorData = { id: doc.id, ...doc.data() };
+    console.log('Vendor loaded:', vendorData.storeName, 'logoUrl:', vendorData.logoUrl || '(none)');
+
+    // Load products — NOT using orderBy because Firestore silently excludes
+    // any document missing 'createdAt', which would hide real products.
+    // Wrapped independently so a failure here never wipes out vendorData.
+    try {
+      const prodSnap = await db.collection('vendors').doc(vendorData.id).collection('products').get();
+      products = prodSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      products.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+    } catch(e) {
+      console.error('Products load error:', e);
+      products = [];
+    }
+
+    // Load groups — same isolation
+    try {
+      const grpSnap = await db.collection('vendors').doc(vendorData.id).collection('groups').get();
+      groups = grpSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      groups.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+    } catch(e) {
+      console.error('Groups load error:', e);
+      groups = [];
+    }
+
+    // Load real reviews from Firestore — same isolation
+    try {
+      const revSnap = await db.collection('vendors').doc(vendorData.id).collection('reviews').get();
+      reviews = revSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      reviews.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+    } catch(e) {
+      console.error('Reviews load error:', e);
+      reviews = [];
+    }
+
+    // Increment view count — non-blocking, failure here should never affect rendering
+    db.collection('vendors').doc(vendorData.id).update({ views: firebase.firestore.FieldValue.increment(1) }).catch(() => {});
+
+    renderStore();
+  } catch(err) {
+    console.error('Fatal store load error — falling back to demo:', err);
+    loadDemoData();
+  }
+}
+
+function loadDemoData() {
+  vendorData = {
+    storeName: 'Bella Fashion',
+    storeBio: 'Premium fashion for the modern woman. Custom designs, ready-to-wear & accessories. Based in Okitipupa, Ondo State.',
+    storeHandle: 'bellafashion',
+    whatsapp: '+2347036302585',
+    instagram: '@bellafashion_ng',
+    facebook: 'Bella Fashion Nigeria',
+    views: 1240, orders: 48
+  };
+  products = [
+    { id: '1', name: 'Silk Gown', price: 15000, desc: 'Elegant silk gown for special occasions', imageUrl: '' },
+    { id: '2', name: 'Designer Bag', price: 8500, desc: 'Premium leather handbag', imageUrl: '' },
+    { id: '3', name: 'Custom Shoes', price: 12000, desc: 'Handmade leather shoes', imageUrl: '' },
+    { id: '4', name: 'Jewelry Set', price: 5000, desc: 'Gold-plated necklace & earrings', imageUrl: '' },
+    { id: '5', name: 'Ankara Dress', price: 8000, desc: 'Traditional African print dress', imageUrl: '' },
+    { id: '6', name: 'Wrist Watch', price: 6000, desc: 'Classic analog timepiece', imageUrl: '' }
+  ];
+  groups = [
+    { id: '1', name: 'Bag Contribution - Dec 2025', product: 'Designer Bag', amount: 5000, weeks: 10,
+      members: [{ name: 'Chidinma O.', paid: 6, total: 10 }, { name: 'Adebayo F.', paid: 8, total: 10 }, { name: 'Ibrahim M.', paid: 4, total: 10 }, { name: 'Okonkwo E.', paid: 10, total: 10 }, { name: 'Fatima B.', paid: 2, total: 10 }] },
+    { id: '2', name: 'Shoes Ajo - Jan 2026', product: 'Custom Shoes', amount: 3000, weeks: 4,
+      members: [{ name: 'Chidinma O.', paid: 3, total: 4 }, { name: 'Adebayo F.', paid: 2, total: 4 }, { name: 'Ibrahim M.', paid: 4, total: 4 }] }
+  ];
+  reviews = [];
+  renderStore();
+}
+
+// ================= RENDER =================
+function renderStore() {
+  if (!vendorData) return;
+
+  document.title = vendorData.storeName + ' — Rehoteq Store';
+  // Note: hero title/sub/logo/banner are all handled by startHeroSlider()
+  // below, since it rebuilds the hero's HTML from scratch — setting them
+  // here first would just get wiped out.
+
+  // Store info
+  $('storeName').textContent = vendorData.storeName;
+  $('storeBio').textContent = vendorData.storeBio || 'Welcome to my store!';
+  $('navStoreName').textContent = vendorData.storeName;
+
+  // Socials
+  const socials = [];
+  if (vendorData.whatsapp) {
+    socials.push(`<a class="social-btn" href="https://wa.me/${vendorData.whatsapp.replace(/\D/g,'')}" target="_blank">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp
+    </a>`);
+  }
+  if (vendorData.instagram) {
+    socials.push(`<a class="social-btn" href="https://instagram.com/${vendorData.instagram.replace('@','')}" target="_blank">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg> Instagram
+    </a>`);
+  }
+  if (vendorData.facebook) {
+    socials.push(`<a class="social-btn" href="https://facebook.com/search/top?q=${encodeURIComponent(vendorData.facebook)}" target="_blank">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg> Facebook
+    </a>`);
+  }
+  $('storeSocials').innerHTML = socials.join('');
+
+  // Contact button
+  $('contactBtn').onclick = () => {
+    if (vendorData.whatsapp) window.open('https://wa.me/' + vendorData.whatsapp.replace(/\D/g,''), '_blank');
+    else showToast('No contact info available');
+  };
+
+  // Share button
+  $('shareBtn').onclick = async () => {
+    const url = window.location.href;
+    try { await navigator.share({ title: vendorData.storeName, url }); }
+    catch { navigator.clipboard.writeText(url); showToast('Link copied!'); }
+  };
+
+  // Featured product (first product or highest priced)
+  const featured = products[0];
+  if (featured) {
+    $('featuredName').textContent = featured.name;
+    $('featuredPrice').textContent = '₦' + (featured.price || 0).toLocaleString();
+    $('featuredDesc').textContent = featured.desc || '';
+    if (featured.imageUrl) {
+      $('featuredImg').innerHTML = `<img src="${featured.imageUrl}" alt="${featured.name}"
+        style="width:100%;height:100%;object-fit:cover;"
+        onerror="this.parentElement.innerHTML='<div style=\'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-tertiary);\'><svg width=\'48\' height=\'48\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'currentColor\' stroke-width=\'1\'><rect x=\'3\' y=\'3\' width=\'18\' height=\'18\' rx=\'2\'/><circle cx=\'8.5\' cy=\'8.5\' r=\'1.5\'/><polyline points=\'21 15 16 10 5 21\'/></svg></div>'">`;
+    }
+    $('featuredOrder').onclick = () => {
+      if (vendorData.whatsapp) {
+        const msg = 'Hi! I want to order: ' + featured.name + ' (₦' + (featured.price || 0).toLocaleString() + ')';
+        window.open('https://wa.me/' + vendorData.whatsapp.replace(/\D/g,'') + '?text=' + encodeURIComponent(msg), '_blank');
+      }
+    };
+  } else {
+    $('featuredSection').style.display = 'none';
+  }
+
+  // Products grid
+  $('productCount').textContent = products.length + ' items';
+  $('productGrid').innerHTML = products.map((p, i) => `
+    <div class="product-card" onclick="showProductModal(${i})">
+      <div class="product-img">
+        ${p.onSale ? '<div class="product-badge">🔥 SALE</div>' : ''}
+        ${p.imageUrl
+          ? `<img src="${p.imageUrl}" alt="${p.name}"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+             <div style="display:none;width:100%;height:100%;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:var(--text-tertiary);">
+               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+               <span style="font-size:11px;">No image</span>
+             </div>`
+          : `<div style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:var(--text-tertiary);">
+               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+               <span style="font-size:11px;">No image</span>
+             </div>`}
+      </div>
+      <div class="product-info">
+        <div class="product-name">${p.name}</div>
+        ${p.onSale && p.salePrice
+          ? `<div style="display:flex;align-items:baseline;gap:7px;margin-top:5px;">
+               <span class="product-price" style="color:var(--danger);">₦${p.salePrice.toLocaleString()}</span>
+               <span style="font-size:11px;color:var(--text-tertiary);text-decoration:line-through;">₦${(p.price||0).toLocaleString()}</span>
+             </div>`
+          : `<div class="product-price">₦${(p.price || 0).toLocaleString()}</div>`}
+        <div class="product-desc">${p.desc || ''}</div>
+      </div>
+    </div>
+  `).join('');
+
+  // Groups
+  if (groups.length) {
+    $('groupsList').innerHTML = groups.map(g => {
+      const members = g.members || [];
+      const totalPaid = members.reduce((s, m) => s + (m.paid || 0), 0);
+      const totalTarget = members.reduce((s, m) => s + (m.total || g.weeks), 0);
+      const pct = totalTarget ? Math.round((totalPaid / totalTarget) * 100) : 0;
+      const spotsLeft = (g.weeks || 1) - members.length;
+      return `<div class="group-card">
+        <div class="group-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+        <div class="group-details">
+          <div class="group-name">${g.name}</div>
+          <div class="group-meta">${g.product} · ₦${(g.amount || 0).toLocaleString()}/week · ${g.weeks} weeks</div>
+          <div class="group-progress-wrap">
+            <div class="group-progress-bg"><div class="group-progress-fill" style="width:${pct}%"></div></div>
+            <div class="group-progress-text">${pct}% filled · ${members.length} members${spotsLeft > 0 ? ' · ' + spotsLeft + ' spots left' : ''}</div>
+          </div>
+        </div>
+        <button class="group-join" onclick="joinGroup('${g.id}')">Join</button>
+      </div>`;
+    }).join('');
+  } else {
+    $('groupsSection').style.display = 'none';
+  }
+
+  // Reviews
+  const avg = reviews.length ? (reviews.reduce((s, r) => s + (r.stars || 5), 0) / reviews.length).toFixed(1) : null;
+  $('reviewAvg').textContent = avg ? avg + ' ★ (' + reviews.length + ')' : '';
+
+  if (reviews.length) {
+    $('reviewsList').innerHTML = reviews.map(r => `
+      <div class="review-card">
+        <div class="review-top">
+          <div class="review-avatar">${(r.name || 'A').charAt(0).toUpperCase()}</div>
+          <div>
+            <div class="review-name-row">
+              <span class="review-name">${r.name || 'Anonymous'}</span>
+              ${r.verified ? '<span class="review-verified">✓ Verified purchase</span>' : ''}
+            </div>
+            <div class="review-stars">${'★'.repeat(r.stars || 5)}${'☆'.repeat(5 - (r.stars || 5))}</div>
+          </div>
+        </div>
+        <div class="review-text">"${r.text}"</div>
+        <div class="review-date">${r.date || timeAgo(r.createdAt)}</div>
+      </div>
+    `).join('');
+  } else {
+    $('reviewsList').innerHTML = `
+      <div style="text-align:center;padding:24px 0;color:var(--text-tertiary);">
+        <div style="font-size:32px;margin-bottom:8px;">⭐</div>
+        <div style="font-size:14px;font-weight:500;margin-bottom:4px;">No reviews yet</div>
+        <div style="font-size:12px;">Be the first to leave a review!</div>
+      </div>`;
+  }
+
+  // Write-a-review form
+  const reviewSection = $('reviewsSection');
+  if (reviewSection && !$('writeReviewForm')) {
+    reviewSection.insertAdjacentHTML('beforeend', `
+      <div id="writeReviewForm" style="margin-top:16px;background:var(--surface);border-radius:14px;padding:18px;border:1px solid var(--border);">
+        <div style="font-size:14px;font-weight:600;margin-bottom:12px;">✍️ Leave a Review</div>
+        <input id="reviewName" class="review-input" placeholder="Your name" style="width:100%;padding:10px 13px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text-primary);font-size:13px;margin-bottom:10px;font-family:inherit;">
+        <div style="margin-bottom:10px;">
+          <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px;">Rating</div>
+          <div id="starPicker" style="display:flex;gap:6px;font-size:28px;cursor:pointer;">
+            <span data-star="1" onclick="setReviewStar(1)">☆</span>
+            <span data-star="2" onclick="setReviewStar(2)">☆</span>
+            <span data-star="3" onclick="setReviewStar(3)">☆</span>
+            <span data-star="4" onclick="setReviewStar(4)">☆</span>
+            <span data-star="5" onclick="setReviewStar(5)">☆</span>
+          </div>
+        </div>
+        <textarea id="reviewText" placeholder="Share your experience with this store..." style="width:100%;padding:10px 13px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text-primary);font-size:13px;min-height:80px;resize:vertical;font-family:inherit;margin-bottom:10px;"></textarea>
+        <button onclick="submitReview()" style="width:100%;padding:12px;border-radius:10px;background:var(--text-primary);color:var(--bg);border:none;font-size:14px;font-weight:600;cursor:pointer;">Submit Review</button>
+      </div>
+    `);
+  }
+
+  // Start hero slider
+  startHeroSlider();
+
+  // Hide loader
+  setTimeout(() => $('loader').classList.add('hidden'), 400);
+}
+
+// ================= HERO SLIDER =================
+function startHeroSlider() {
+  if (heroInterval) clearInterval(heroInterval);
+  const initial = (vendorData.storeName || 'S').charAt(0).toUpperCase();
+
+  // Slide 1 is always the vendor's real store front.
+  // Slides 2+ highlight REAL vendor content — a flash sale, the newest
+  // product, or an active contribution group — never generic filler.
+  const slides = [
+    { title: vendorData.storeName, sub: vendorData.storeBio ? vendorData.storeBio.split('.')[0] : 'Welcome to my store', image: vendorData.logoUrl, badge: null }
+  ];
+
+  // Slide: flash sale product (highest priority promo)
+  const saleProduct = products.find(p => p.onSale && p.salePrice);
+  if (saleProduct) {
+    slides.push({
+      title: saleProduct.name,
+      sub: `🔥 Now ₦${saleProduct.salePrice.toLocaleString()} — was ₦${saleProduct.price.toLocaleString()}`,
+      image: saleProduct.imageUrl,
+      badge: '🔥 FLASH SALE',
+      productIndex: products.indexOf(saleProduct)
+    });
+  }
+
+  // Slide: newest product (most recently added, excluding the sale one already shown)
+  const newestProduct = products.find(p => p !== saleProduct);
+  if (newestProduct) {
+    slides.push({
+      title: newestProduct.name,
+      sub: `New in store — ₦${(newestProduct.price || 0).toLocaleString()}`,
+      image: newestProduct.imageUrl,
+      badge: '✨ NEW',
+      productIndex: products.indexOf(newestProduct)
+    });
+  }
+
+  // Slide: active contribution group, only if no product slides were available
+  if (slides.length < 2 && groups.length) {
+    const g = groups[0];
+    slides.push({
+      title: 'Pay Small-Small',
+      sub: `Join "${g.name}" — ₦${(g.amount || 0).toLocaleString()}/week for ${g.weeks} weeks`,
+      image: null,
+      badge: '🤝 AJO'
+    });
+  }
+
+  // Absolute fallback if the vendor has nothing else yet
+  if (slides.length < 2) {
+    slides.push({ title: 'Welcome to ' + (vendorData.storeName || 'the store'), sub: 'New products coming soon', image: null, badge: null });
+  }
+
+  const hero = $('hero');
+  let html = '';
+  slides.forEach((s, i) => {
+    const showImage = !!s.image;
+    const clickable = s.productIndex !== undefined;
+    // The vendor's own banner (slide 1) is usually a pre-designed graphic
+    // that already has its own text/branding baked in — stacking our own
+    // title/subtitle on top of it just creates visual clutter. Only show
+    // the text overlay on product/promo slides, which are plain photos.
+    const isCustomBanner = i === 0 && showImage;
+    html += `<div class="hero-slide ${i===0?'active':''}" data-slide="${i}" ${clickable ? `onclick="showProductModal(${s.productIndex})" style="cursor:pointer;"` : ''}>
+      ${showImage ? `<img src="${s.image}" alt="${s.title}" class="hero-banner-img" onerror="this.remove()">` : ''}
+      ${!isCustomBanner ? '<div class="hero-overlay"></div>' : ''}
+      ${s.badge ? `<div class="product-badge" style="top:16px;left:16px;z-index:4;">${s.badge}</div>` : ''}
+      ${!isCustomBanner ? `<div class="hero-content">
+        ${!showImage ? `<div class="hero-logo">${initial}</div>` : ''}
+        <div class="hero-title">${s.title}</div>
+        <div class="hero-sub">${s.sub}</div>
+      </div>` : ''}
+    </div>`;
+  });
+  html += `<div class="hero-dots">${slides.map((_,i) => `<div class="hero-dot ${i===0?'active':''}" data-dot="${i}"></div>`).join('')}</div>`;
+  hero.innerHTML = html;
+
+  currentSlide = 0;
+  heroInterval = setInterval(() => {
+    const allSlides = hero.querySelectorAll('.hero-slide');
+    const allDots = hero.querySelectorAll('.hero-dot');
+    if (!allSlides.length) return;
+    allSlides[currentSlide].classList.remove('active');
+    allDots[currentSlide].classList.remove('active');
+    currentSlide = (currentSlide + 1) % allSlides.length;
+    allSlides[currentSlide].classList.add('active');
+    allDots[currentSlide].classList.add('active');
+  }, 4000);
+
+  // Dot clicks
+  hero.querySelectorAll('.hero-dot').forEach(dot => {
+    dot.addEventListener('click', function() {
+      const idx = parseInt(this.dataset.dot);
+      const allSlides = hero.querySelectorAll('.hero-slide');
+      const allDots = hero.querySelectorAll('.hero-dot');
+      allSlides[currentSlide].classList.remove('active');
+      allDots[currentSlide].classList.remove('active');
+      currentSlide = idx;
+      allSlides[currentSlide].classList.add('active');
+      allDots[currentSlide].classList.add('active');
+    });
+  });
+}
+
+// ================= PRODUCT MODAL =================
+function showProductModal(index) {
+  const p = products[index];
+  if (!p) return;
+  $('modalName').textContent = p.name;
+  $('modalPrice').textContent = '₦' + (p.price || 0).toLocaleString();
+  $('modalDesc').textContent = p.desc || 'No description available.';
+  if (p.imageUrl) {
+    $('modalImg').innerHTML = '<img src="' + p.imageUrl + '" alt=""><button class="modal-close" onclick="closeModal()">×</button>';
+  } else {
+    $('modalImg').innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><button class="modal-close" onclick="closeModal()">×</button>';
+  }
+  $('modalOrder').onclick = () => {
+    if (vendorData.whatsapp) {
+      const msg = 'Hi! I want to order: ' + p.name + ' (₦' + (p.price || 0).toLocaleString() + ')';
+      window.open('https://wa.me/' + vendorData.whatsapp.replace(/\D/g,'') + '?text=' + encodeURIComponent(msg), '_blank');
+    }
+  };
+  $('productModal').classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal() {
+  $('productModal').classList.remove('show');
+  document.body.style.overflow = '';
+}
+
+$('productModal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+function joinGroup(groupId) {
+  const g = groups.find(x => x.id === groupId);
+  if (!g) return;
+  if (vendorData.whatsapp) {
+    const msg = 'Hi! I want to join the contribution group: ' + g.name + ' (₦' + (g.amount || 0).toLocaleString() + '/week for ' + g.weeks + ' weeks)';
+    window.open('https://wa.me/' + vendorData.whatsapp.replace(/\D/g,'') + '?text=' + encodeURIComponent(msg), '_blank');
+  } else {
+    showToast('Contact vendor to join this group');
+  }
+}
+
+// ================= REVIEWS =================
+let selectedStars = 0;
+
+function timeAgo(val) {
+  if (!val) return '';
+  const d = val.toDate ? val.toDate() : new Date(val);
+  if (isNaN(d)) return '';
+  const diff = Math.floor((Date.now() - d) / 1000);
+  if (diff < 60) return 'Just now';
+  if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+  return Math.floor(diff / 86400) + 'd ago';
+}
+
+function setReviewStar(n) {
+  selectedStars = n;
+  const stars = document.querySelectorAll('#starPicker span');
+  stars.forEach((s, i) => {
+    s.textContent = i < n ? '★' : '☆';
+    s.style.color = i < n ? '#f5a623' : 'var(--text-tertiary)';
+  });
+}
+
+async function submitReview() {
+  const name = ($('reviewName').value || '').trim();
+  const text = ($('reviewText').value || '').trim();
+  if (!name) { showToast('Please enter your name'); return; }
+  if (!selectedStars) { showToast('Please pick a star rating'); return; }
+  if (!text || text.length < 5) { showToast('Please write a short review'); return; }
+  if (!db || !vendorData) { showToast('Unable to submit right now'); return; }
+
+  const btn = document.querySelector('#writeReviewForm button');
+  btn.disabled = true;
+  btn.textContent = 'Submitting...';
+
+  try {
+    await db.collection('vendors').doc(vendorData.id).collection('reviews').add({
+      name, text, stars: selectedStars, verified: false,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    reviews.unshift({ name, text, stars: selectedStars, verified: false, date: 'Just now' });
+
+    // Reset form
+    $('reviewName').value = '';
+    $('reviewText').value = '';
+    selectedStars = 0;
+    setReviewStar(0);
+
+    showToast('✅ Review submitted — thank you!');
+
+    // Re-render reviews
+    const avg = reviews.length ? (reviews.reduce((s, r) => s + (r.stars || 5), 0) / reviews.length).toFixed(1) : null;
+    $('reviewAvg').textContent = avg ? avg + ' ★ (' + reviews.length + ')' : '';
+    $('reviewsList').innerHTML = reviews.map(r => `
+      <div class="review-card">
+        <div class="review-top">
+          <div class="review-avatar">${(r.name || 'A').charAt(0).toUpperCase()}</div>
+          <div>
+            <div class="review-name-row">
+              <span class="review-name">${r.name || 'Anonymous'}</span>
+            </div>
+            <div class="review-stars">${'★'.repeat(r.stars || 5)}${'☆'.repeat(5 - (r.stars || 5))}</div>
+          </div>
+        </div>
+        <div class="review-text">"${r.text}"</div>
+        <div class="review-date">${r.date || 'Just now'}</div>
+      </div>
+    `).join('');
+  } catch(err) {
+    showToast('Error: ' + (err.message || 'Could not submit review'));
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Submit Review';
+}
+
+// ================= INIT =================
+window.addEventListener('DOMContentLoaded', loadStore);
+
+// PWA Registration
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw-public.js')
+    .then((reg) => console.log('Store SW registered:', reg.scope))
+    .catch((err) => console.log('Store SW failed:', err));
+}
+</script>
+</body>
+</html>

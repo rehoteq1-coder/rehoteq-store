@@ -2,6 +2,5 @@
 .gitignore
 README.md
 wrangler.toml
-_redirects
 scripts
 node_modules
