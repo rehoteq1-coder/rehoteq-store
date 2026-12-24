@@ -971,8 +971,13 @@ async function onPaySuccess(data, buyer, orderRef) {
   payProduct = null;
   hideModal('buyerModal');
   if (!data || data.status !== 'successful') {
-    if (orderRef) orderRef.update({ status: 'cancelled' }).catch(function() {});
-    showToast('Payment not completed');
+    if (orderRef) {
+      // Bank transfer and similar methods can confirm after the modal
+      // closes, so keep the order pending rather than cancelling it
+      showToast('Payment still confirming \u2014 the order stays as Awaiting payment');
+    } else {
+      showToast('Payment not completed');
+    }
     return;
   }
   const storeName = vendorData.storeName || vendorData.name || 'Store';
