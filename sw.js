@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rehoteq-vendor-v2';
+const CACHE_NAME = 'rehoteq-vendor-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html'
@@ -30,7 +30,14 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch: network-first for API, cache-first for static
+// Fetch:
+// - Navigation requests (full page loads) always go to the network so users
+//   always get the current page, with the app shell as the offline fallback.
+//   Note: a navigate-mode Request cannot be passed to fetch() directly (it
+//   throws), so navigations are re-fetched by URL instead.
+// - Other same-origin GETs: cache first, then network.
+// - Cross-origin CDN/API calls (googleapis, gstatic, firebase) are skipped
+//   and left to the network.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -39,18 +46,23 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   // Skip Firebase API calls (let them go to network)
-  if (url.hostname.includes('googleapis.com') || 
+  if (url.hostname.includes('googleapis.com') ||
       url.hostname.includes('gstatic.com') ||
       url.hostname.includes('firebase')) {
     return;
   }
 
-  // For static assets: try cache first, then network
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request.url).catch(() => caches.match('/'))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) {
-        // Return cached version immediately
-        // But also fetch fresh version in background
+        // Return cached version immediately, refresh in the background
         fetch(request).then((response) => {
           if (response.ok) {
             caches.open(CACHE_NAME).then((cache) => {
@@ -61,20 +73,9 @@ self.addEventListener('fetch', (event) => {
         return cached;
       }
 
-      // Not in cache: fetch from network
       return fetch(request).then((response) => {
-        if (response.ok && request.mode === 'navigate') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, clone);
-          });
-        }
         return response;
       }).catch(() => {
-        // If offline and not in cache, return cached index.html for navigation
-        if (request.mode === 'navigate') {
-          return caches.match('/index.html');
-        }
         return new Response('Offline', { status: 503 });
       });
     })
