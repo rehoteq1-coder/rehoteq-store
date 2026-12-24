@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rehoteq-vendor-v1';
+const CACHE_NAME = 'rehoteq-vendor-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html'
