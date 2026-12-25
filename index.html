@@ -932,6 +932,7 @@ select.input{cursor:pointer;}
           <thead><tr><th>Customer</th><th>Product</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody id="ordersTable"><tr><td colspan="4" style="text-align:center; color:var(--text-tertiary); padding:24px;">No orders yet</td></tr></tbody>
         </table>
+        <div id="dashOrdersNote" class="hidden" style="margin-top:10px; font-size:12px; color:var(--danger);">Orders couldn't load (permission blocked). After the store owner publishes the updated security rules, sign out and back in once.</div>
       </div>
       <div class="card" style="margin-top:16px;">
         <div style="font-size:15px; font-weight:500; margin-bottom:12px;">Recent reviews</div>
@@ -1736,14 +1737,44 @@ async function loadVendorData() {
       $('dashGroups').textContent = groups.length;
     }, err => console.error('Groups listener error:', err));
 
-  // Real-time listener for orders (from Flutterwave checkout on the store page)
+  // Real-time listeners for orders (from Flutterwave checkout on the store page).
+  // Matched BOTH by the store doc id and by the store's verified email, because
+  // orders written before the email migration carry only one of the two.
+  const dashOrdersById = {};
+  const dashOrdersErr = { byId: false, byEmail: false };
+  const mergeDashOrders = () => {
+    dashOrdersList = Object.values(dashOrdersById);
+    dashOrdersList.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+    renderDashOrders();
+    $('dashOrders').textContent = dashOrdersList.length;
+    const note = $('dashOrdersNote');
+    if (note) note.classList.toggle('hidden', !(dashOrdersErr.byId && dashOrdersErr.byEmail));
+  };
   db.collection('orders').where('vendorId', '==', vendorDocId)
     .onSnapshot(snap => {
-      dashOrdersList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      dashOrdersList.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
-      renderDashOrders();
-      $('dashOrders').textContent = dashOrdersList.length;
-    }, err => console.error('Orders listener error:', err));
+      dashOrdersErr.byId = false;
+      snap.docs.forEach(d => { dashOrdersById[d.id] = { id: d.id, ...d.data() }; });
+      mergeDashOrders();
+    }, err => {
+      dashOrdersErr.byId = true;
+      console.error('Orders listener error:', err);
+      mergeDashOrders();
+    });
+  const dashVendorEmail = String((vendorData && vendorData.email) || '').toLowerCase();
+  if (dashVendorEmail) {
+    db.collection('orders').where('vendorEmail', '==', dashVendorEmail)
+      .onSnapshot(snap => {
+        dashOrdersErr.byEmail = false;
+        snap.docs.forEach(d => { dashOrdersById[d.id] = { id: d.id, ...d.data() }; });
+        mergeDashOrders();
+      }, err => {
+        dashOrdersErr.byEmail = true;
+        console.error('Orders-by-email listener error:', err);
+        mergeDashOrders();
+      });
+  } else {
+    dashOrdersErr.byEmail = false;
+  }
 }
 
 function populateSettings() {

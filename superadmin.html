@@ -95,7 +95,11 @@ h2{font-size:15px;font-weight:700;margin-bottom:14px;}
   </div>
 
   <div class="card">
-    <h2>All orders (live)</h2>
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
+      <h2 style="margin-bottom:0;">All orders (live)</h2>
+      <button class="btn" id="repairOrdersBtn" title="Adds the store's email to older order records that predate it, so vendor dashboards can see them">🛠 Repair old orders</button>
+    </div>
+    <div class="sub" style="margin-bottom:10px;">Repairs stamp the store's email onto older orders that are missing it (status is never changed). Run it once after the latest security rules are published.</div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>When</th><th>Store</th><th>Item</th><th>Buyer</th><th>Amount</th><th>Ref</th><th>Status</th></tr></thead>
@@ -176,6 +180,39 @@ function badge(status){
   if(status==='cancelled') return '<span class="badge badge-pending">Cancelled</span>';
   return '<span class="badge badge-paid">Paid</span>';
 }
+
+const LADDER = ['paid','confirmed','delivered','refunded','cancelled'];
+$('repairOrdersBtn').onclick = async () => {
+  const btn = $('repairOrdersBtn');
+  btn.disabled = true; btn.textContent = '🛠 Repairing…';
+  try {
+    const snap = await db.collection('orders').get();
+    let fixed = 0, skippedStatus = 0, noVendor = 0;
+    const vendorEmailCache = {};
+    for (const d of snap.docs) {
+      const o = d.data();
+      if (o.vendorEmail) continue;
+      if (LADDER.indexOf(o.status) === -1) { skippedStatus++; continue; }
+      let email = vendorEmailCache[o.vendorId];
+      if (email === undefined) {
+        try {
+          const v = await db.collection('vendors').doc(o.vendorId).get();
+          email = String((v.exists && v.data().email) || '').toLowerCase();
+        } catch(e) { email = ''; }
+        vendorEmailCache[o.vendorId] = email;
+      }
+      if (!email) { noVendor++; continue; }
+      await d.ref.update({ vendorEmail: email });
+      fixed++;
+    }
+    btn.textContent = '🛠 Repair old orders'; btn.disabled = false;
+    alert('Repair done.\n\nUpdated: ' + fixed + ' order(s)\nSkipped (unusual status): ' + skippedStatus + '\nNo matching store found: ' + noVendor);
+  } catch(e) {
+    console.error(e);
+    btn.textContent = '🛠 Repair old orders'; btn.disabled = false;
+    alert('Repair failed: ' + (e.message || e) + '\n\nIf it says permission denied, publish the latest security rules in the Firebase console first, then sign out and back in here.');
+  }
+};
 
 let stopOrders = null;
 function startLive(){
