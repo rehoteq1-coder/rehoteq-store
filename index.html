@@ -1252,6 +1252,8 @@ try {
 // ================= CLOUDINARY CONFIG =================
 const CLOUDINARY_CLOUD = 'jwt8duhz';
 const SIGN_WORKER_URL = 'https://cloudinary-sign.rehoteq.workers.dev/sign-upload';
+const PAYOUT_WORKER_URL = 'https://flw-payout.rehoteq.workers.dev';
+let PAYOUT_BANKS = []; // [{code,name}] served live by the payout worker
 
 async function uploadToCloudinary(file, folder, onProgress) {
   if (!currentUser) throw new Error('Not signed in');
@@ -1820,6 +1822,30 @@ async function loadVendorData() {
   }
 }
 
+async function loadPayoutBanks() {
+  const sel = $('setBankName');
+  if (!sel) return;
+  try {
+    const res = await fetch(PAYOUT_WORKER_URL + '/banks');
+    const out = await res.json();
+    if (out.status === 'success' && Array.isArray(out.banks) && out.banks.length) {
+      PAYOUT_BANKS = out.banks;
+      const currentName = vendorData ? (vendorData.bankName || '') : sel.value;
+      sel.innerHTML = '<option value="">Select your bank</option>' +
+        PAYOUT_BANKS.map(b => '<option value="' + esc(b.code) + '">' + esc(b.name) + '</option>').join('');
+      if (currentName) {
+        const match = Array.from(sel.options).find(o => o.text === currentName);
+        if (match) sel.value = match.value;
+      }
+    }
+  } catch (e) { /* worker unreachable: static list stays, payout setup pauses until it answers */ }
+}
+
+function bankCodeFor(name) {
+  const b = PAYOUT_BANKS.find(x => x.name === name || x.code === name);
+  return b ? b.code : '';
+}
+
 function updatePayoutStatus() {
   const line = $('payoutStatusLine');
   if (!line) return;
@@ -1844,6 +1870,7 @@ function populateSettings() {
   if ($('setBankAcctName')) $('setBankAcctName').value = vendorData.bankAccountName || '';
   if ($('setFlwSubaccountId')) $('setFlwSubaccountId').value = vendorData.flwSubaccountId || '';
   updatePayoutStatus();
+  loadPayoutBanks();
   if (vendorData.logoUrl) { $('logoPreview').src = vendorData.logoUrl; $('logoPreview').classList.remove('hidden'); }
 }
 
@@ -2152,7 +2179,8 @@ async function saveStoreSettings() {
     whatsapp: $('setWhatsapp').value.trim(),
     instagram: $('setInstagram').value.trim(),
     facebook: $('setFacebook').value.trim(),
-    bankName: $('setBankName') ? $('setBankName').value : '',
+    bankName: $('setBankName') ? ($('setBankName').selectedOptions[0] ? $('setBankName').selectedOptions[0].text : '') : '',
+    bankCode: $('setBankName') ? $('setBankName').value : '',
     bankAccountNumber: $('setBankAcctNum') ? $('setBankAcctNum').value.replace(/\D/g, '') : '',
     bankAccountName: $('setBankAcctName') ? $('setBankAcctName').value.trim() : '',
     flwSubaccountId: $('setFlwSubaccountId') ? $('setFlwSubaccountId').value.trim().toUpperCase() : ''
@@ -2196,6 +2224,36 @@ async function saveStoreSettings() {
     if (db && currentUser) {
       await db.collection('vendors').doc(vendorDocId).update(data);
     }
+    // Auto-create the Flutterwave payout account when bank details are
+    // complete and none exists yet, so payouts switch on with no manual step
+    let payoutNote = '';
+    const bankCode = data.flwSubaccountId ? '' : (bankCodeFor(data.bankName) || (/^\d+$/.test(data.bankCode) ? data.bankCode : ''));
+    if (db && currentUser && bankCode && data.bankAccountNumber.length === 10) {
+      try {
+        const resp = await fetch(PAYOUT_WORKER_URL + '/subaccount', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vendorId: vendorDocId,
+            bankCode: bankCode,
+            accountNumber: data.bankAccountNumber,
+            businessName: data.storeName || 'Rehoteq Stores vendor',
+            businessMobile: (data.whatsapp || '').replace(/\D/g, '')
+          })
+        });
+        const out = await resp.json();
+        if (out.subaccount_id) {
+          await db.collection('vendors').doc(vendorDocId).update({ flwSubaccountId: out.subaccount_id });
+          data.flwSubaccountId = out.subaccount_id;
+          payoutNote = ' Payout account connected, payouts are live.';
+        } else {
+          payoutNote = ' Payout setup failed: ' + (out.message || 'try again later');
+        }
+      } catch (e) {
+        payoutNote = ' Payout service unreachable, save again to retry';
+      }
+    }
+
     vendorData = { ...vendorData, ...data };
     if (logoUrl) vendorData.logoUrl = logoUrl;
     updateDashboardLink();
