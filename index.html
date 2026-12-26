@@ -995,6 +995,48 @@ select.input{cursor:pointer;}
         <button class="btn btn-primary w-full" onclick="saveStoreSettings()" id="saveSettingsBtn"><span id="saveSettingsText">Save changes</span></button>
       </div>
     
+      <!-- GET PAID / PAYOUTS -->
+      <div class="card" style="max-width:560px; margin-top:16px;" id="payoutCard">
+        <div style="padding:20px;">
+          <div style="font-size:15px; font-weight:600; margin-bottom:8px;">Get paid</div>
+          <div style="font-size:12px; color:var(--text-secondary); margin-bottom:14px;">Where your sales money lands. With a payout account connected, every paid order settles straight to this bank account through Flutterwave: no waiting for manual transfers.</div>
+          <div class="input-group">
+            <label class="input-label">Bank name</label>
+            <select class="input" id="setBankName">
+              <option value="">Select your bank</option>
+              <option>Access Bank</option>
+              <option>Citibank</option>
+              <option>Ecobank</option>
+              <option>Fidelity Bank</option>
+              <option>First Bank of Nigeria</option>
+              <option>FCMB</option>
+              <option>GTBank</option>
+              <option>Jaiz Bank</option>
+              <option>Keystone Bank</option>
+              <option>Kuda MFB</option>
+              <option>Moniepoint MFB</option>
+              <option>OPay</option>
+              <option>PalmPay</option>
+              <option>Polaris Bank</option>
+              <option>Providus Bank</option>
+              <option>Stanbic IBTC</option>
+              <option>Standard Chartered</option>
+              <option>Sterling Bank</option>
+              <option>Titan Trust Bank</option>
+              <option>Union Bank</option>
+              <option>United Bank for Africa</option>
+              <option>Unity Bank</option>
+              <option>Wema Bank</option>
+              <option>Zenith Bank</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="input-group"><label class="input-label">Account number</label><input class="input" id="setBankAcctNum" inputmode="numeric" maxlength="10" placeholder="10-digit account number"></div>
+          <div class="input-group"><label class="input-label">Account name</label><input class="input" id="setBankAcctName" placeholder="Name registered on the account"></div>
+          <div class="input-group"><label class="input-label">Flutterwave payout account ID</label><input class="input" id="setFlwSubaccountId" placeholder="RS_..." autocomplete="off"><div style="font-size:11px; color:var(--text-tertiary); margin-top:4px;">Created on Flutterwave from the bank details above. Paste the RS_ ID here to switch on automatic payouts; until then, sales collect in the platform balance.</div></div>
+          <div id="payoutStatusLine" style="display:none; margin-top:10px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb,#22c55e 12%,transparent); color:#16a34a; font-size:12px; font-weight:500;"></div>
+        </div>
+      </div>
       <!-- SUBSCRIPTION / PAYMENT -->
       <div class="card" style="max-width:560px; margin-top:16px;" id="paymentCard">
         <div style="padding:20px;">
@@ -1778,6 +1820,17 @@ async function loadVendorData() {
   }
 }
 
+function updatePayoutStatus() {
+  const line = $('payoutStatusLine');
+  if (!line) return;
+  if (vendorData && vendorData.flwSubaccountId) {
+    line.textContent = 'Payouts are on: each paid order settles to ' + (vendorData.bankName || 'your bank account') + ' automatically.';
+    line.style.display = 'block';
+  } else {
+    line.style.display = 'none';
+  }
+}
+
 function populateSettings() {
   if (!vendorData) return;
   $('setStoreName').value = vendorData.storeName || '';
@@ -1786,6 +1839,11 @@ function populateSettings() {
   $('setWhatsapp').value = vendorData.whatsapp || '';
   $('setInstagram').value = vendorData.instagram || '';
   $('setFacebook').value = vendorData.facebook || '';
+  if ($('setBankName')) $('setBankName').value = vendorData.bankName || '';
+  if ($('setBankAcctNum')) $('setBankAcctNum').value = vendorData.bankAccountNumber || '';
+  if ($('setBankAcctName')) $('setBankAcctName').value = vendorData.bankAccountName || '';
+  if ($('setFlwSubaccountId')) $('setFlwSubaccountId').value = vendorData.flwSubaccountId || '';
+  updatePayoutStatus();
   if (vendorData.logoUrl) { $('logoPreview').src = vendorData.logoUrl; $('logoPreview').classList.remove('hidden'); }
 }
 
@@ -2093,8 +2151,17 @@ async function saveStoreSettings() {
     storeHandle: $('setStoreHandle').value.trim().toLowerCase().replace(/[^a-z0-9]/g, ''),
     whatsapp: $('setWhatsapp').value.trim(),
     instagram: $('setInstagram').value.trim(),
-    facebook: $('setFacebook').value.trim()
+    facebook: $('setFacebook').value.trim(),
+    bankName: $('setBankName') ? $('setBankName').value : '',
+    bankAccountNumber: $('setBankAcctNum') ? $('setBankAcctNum').value.replace(/\D/g, '') : '',
+    bankAccountName: $('setBankAcctName') ? $('setBankAcctName').value.trim() : '',
+    flwSubaccountId: $('setFlwSubaccountId') ? $('setFlwSubaccountId').value.trim().toUpperCase() : ''
   };
+
+  if (data.bankAccountNumber && data.bankAccountNumber.length !== 10) {
+    showToast('Account number should be 10 digits');
+    return;
+  }
 
   $('saveSettingsBtn').disabled = true;
   $('saveSettingsText').innerHTML = '<div class="spinner"></div>';
@@ -2132,6 +2199,7 @@ async function saveStoreSettings() {
     vendorData = { ...vendorData, ...data };
     if (logoUrl) vendorData.logoUrl = logoUrl;
     updateDashboardLink();
+    updatePayoutStatus();
     showToast('✅ Store settings saved!');
 
   } catch(err) {

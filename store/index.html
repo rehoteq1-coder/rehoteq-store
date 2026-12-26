@@ -934,7 +934,7 @@ async function confirmPay() {
   }
 
   try {
-    window.FlutterwaveCheckout({
+    const checkoutOpts = {
       public_key: FLW_PUBLIC_KEY,
       tx_ref: txRef,
       amount: amount,
@@ -959,7 +959,14 @@ async function confirmPay() {
         }
         showToast('Payment cancelled');
       }
-    });
+    };
+    // Vendor with a connected Flutterwave payout account? Money splits at
+    // checkout: the vendor's share settles to their bank account on
+    // Flutterwave's settlement cycle, the platform keeps its commission.
+    if (vendorData && vendorData.flwSubaccountId) {
+      checkoutOpts.subaccounts = [{ id: vendorData.flwSubaccountId }];
+    }
+    window.FlutterwaveCheckout(checkoutOpts);
   } catch(e) {
     if (orderRef) orderRef.update({ status: 'cancelled' }).catch(function() {});
     showToast('Payment could not start \u2014 try again or order via WhatsApp');
