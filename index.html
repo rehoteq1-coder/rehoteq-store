@@ -1033,7 +1033,7 @@ select.input{cursor:pointer;}
           </div>
           <div class="input-group"><label class="input-label">Account number</label><input class="input" id="setBankAcctNum" inputmode="numeric" maxlength="10" placeholder="10-digit account number"></div>
           <div class="input-group"><label class="input-label">Account name</label><input class="input" id="setBankAcctName" placeholder="Name registered on the account"></div>
-          <div class="input-group"><label class="input-label">Flutterwave payout account ID</label><input class="input" id="setFlwSubaccountId" placeholder="RS_..." autocomplete="off"><div style="font-size:11px; color:var(--text-tertiary); margin-top:4px;">Created on Flutterwave from the bank details above. Paste the RS_ ID here to switch on automatic payouts; until then, sales collect in the platform balance.</div></div>
+          <div class="input-group"><label class="input-label">Flutterwave payout account ID</label><input class="input" id="setFlwSubaccountId" placeholder="RS_..." autocomplete="off"><div style="font-size:11px; color:var(--text-tertiary); margin-top:4px;">Payout account ID on Flutterwave. With payouts switched on this is created for you from the bank details above; the manual paste stays here as a fallback.</div></div>
           <div id="payoutStatusLine" style="display:none; margin-top:10px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb,#22c55e 12%,transparent); color:#16a34a; font-size:12px; font-weight:500;"></div>
         </div>
       </div>
@@ -2179,7 +2179,7 @@ async function saveStoreSettings() {
     whatsapp: $('setWhatsapp').value.trim(),
     instagram: $('setInstagram').value.trim(),
     facebook: $('setFacebook').value.trim(),
-    bankName: $('setBankName') ? ($('setBankName').selectedOptions[0] ? $('setBankName').selectedOptions[0].text : '') : '',
+    bankName: $('setBankName') ? ($('setBankName').value ? $('setBankName').selectedOptions[0].text : '') : '',
     bankCode: $('setBankName') ? $('setBankName').value : '',
     bankAccountNumber: $('setBankAcctNum') ? $('setBankAcctNum').value.replace(/\D/g, '') : '',
     bankAccountName: $('setBankAcctName') ? $('setBankAcctName').value.trim() : '',
