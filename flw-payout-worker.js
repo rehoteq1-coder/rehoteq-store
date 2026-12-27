@@ -1,5 +1,5 @@
 /**
- * Rehoteq Stores payout worker (v2).
+ * Rehoteq Stores payout worker (v2.1: adds /debug key-shape self-check).
  *
  * Creates a Flutterwave subaccount (payout account) for a vendor the moment
  * their bank details are saved, verifies the account first, and serves the
@@ -99,6 +99,24 @@ export default {
     try {
       if (url.pathname === '/banks' && request.method === 'GET') {
         return json({ status: 'success', banks: BANKS }, 200, allowed);
+      }
+
+      if (url.pathname === '/debug' && request.method === 'GET') {
+        const k = String(env.FLW_SECRET_KEY || '');
+        const prefix = !k ? 'EMPTY'
+          : k.startsWith('FLWSECK-') ? 'FLWSECK (secret, correct type)'
+          : k.startsWith('FLWPUBK-') ? 'FLWPUBK (public key, wrong for payouts)'
+          : 'OTHER (' + k.slice(0, 2) + '...)';
+        return json({
+          status: 'success',
+          keyDefined: k.length > 0,
+          keyLength: k.length,
+          keyType: prefix,
+          hasSpaces: /\s/.test(k),
+          hasQuotes: /["'`]/.test(k),
+          hasBearerWord: /bearer/i.test(k),
+          commission: String(env.PLATFORM_COMMISSION || '')
+        }, 200, allowed);
       }
 
       if (url.pathname === '/resolve' && request.method === 'POST') {
