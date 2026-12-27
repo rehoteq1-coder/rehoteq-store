@@ -2258,7 +2258,7 @@ async function saveStoreSettings() {
     if (logoUrl) vendorData.logoUrl = logoUrl;
     updateDashboardLink();
     updatePayoutStatus();
-    showToast('✅ Store settings saved!');
+    showToast('✅ Store settings saved!' + payoutNote);
 
   } catch(err) {
     showToast('Error: ' + (err.message || 'Failed to save'));
