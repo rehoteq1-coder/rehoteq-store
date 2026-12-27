@@ -244,6 +244,8 @@ export default {
         if (!vRes.ok) return json({ status: 'error', message: 'Vendor not found' }, 404, allowed);
         const vFields = (await vRes.json()).fields || {};
         const val = k => (vFields[k] || {}).stringValue || '';
+        const vEmail = val('email');
+        if (!vEmail) return json({ status: 'error', message: 'Save your store email in settings first' }, 400, allowed);
         if (val('bankAccountNumber') !== accountNumber) {
           return json({ status: 'error', message: 'Account number does not match the saved store details' }, 400, allowed);
         }
@@ -260,6 +262,7 @@ export default {
           account_bank: check.code,
           account_number: accountNumber,
           business_name: businessName,
+          business_email: vEmail,
           business_mobile: businessMobile || undefined,
           country: 'NG',
           split_type: 'percentage',
